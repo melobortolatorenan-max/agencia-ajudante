@@ -222,6 +222,7 @@ atualizarFaixaConexao();
 
 let user = null, perfil = null, email = null, promotores = [], convites = [], atual = null, mes = new Date(), cache = {}, criando = false, busca = sessionStorage.getItem('agencia_busca') || '';
 let filtroPromotor = 'todos';
+let painelFiltros = false;
 let ordemPromotores = 'nome';
 
 const tela = (html) => { $('#corpo').innerHTML = html; if (window.lucide) lucide.createIcons(); };
@@ -440,12 +441,13 @@ function telaPrincipal() {
   const nav = $('#rodape-nav'); if (nav) { nav.classList.remove('hidden'); document.body.classList.add('com-rodape'); }
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Promotores';
+  const rotulo = $('#rotulo-agencia'); if (rotulo) rotulo.textContent = 'Agência' + (perfil && perfil.nome ? ' · ' + perfil.nome : '');
+  const marcasTopo = $('#marcas-topo'); if (marcasTopo) marcasTopo.textContent = marcasAgencia().length ? 'Marcas: ' + marcasAgencia().join(' · ') : '';
   atual = null;
   tela(`
     ${('Notification' in window) && Notification.permission !== 'granted' ? `<button data-act="ativar-notif" class="card p-4 mb-4 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Ativar notificações</div><div class="text-gray-500 text-[11px] mt-1">Receba aviso no celular quando um promotor pedir aprovação</div></button>` : ''}
     ${solicitacoesAg.length ? `<button data-act="solicitacoes" class="card p-4 mb-4 w-full text-left block" style="border:1px solid rgba(245,158,11,0.6)"><div class="text-amber-500 font-black italic uppercase text-sm">Solicitações pendentes · ${solicitacoesAg.length}</div><div class="text-gray-400 text-[11px] mt-1">Sem visita, adiar visita ou dias de visita aguardando sua aprovação</div></button>` : ''}
     <div class="text-xs text-gray-500 mb-3">${promotores.length} ${promotores.length === 1 ? 'promotor ativo' : 'promotores ativos'}</div>
-    <button data-act="equipe-hoje" class="card p-4 mb-4 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Equipe hoje</div><div class="text-gray-500 text-[11px] mt-1">Ver o andamento de cada promotor no dia</div></button>
     ${ultimaLiberacao() ? '<button data-act="config-sub" data-sub="relatorios" class="card p-4 mb-4 w-full text-left block" style="border:1px solid rgba(245,158,11,0.6)"><div class="text-amber-500 font-black italic uppercase text-sm">Relatório semanal disponível</div><div class="text-gray-500 text-[11px] mt-1">Toque para baixar</div></button>' : ''}
     ${barraCumprimento()}
     <div class="flex gap-2 mb-4">
@@ -454,19 +456,11 @@ function telaPrincipal() {
         <input id="busca" class="campo" style="padding-left:44px" placeholder="Pesquisar promotor" value="${esc(busca)}">
       </div>
       <button data-act="voz" class="px-4 rounded-2xl border border-amber-500 text-amber-500" aria-label="Pesquisar por voz"><i data-lucide="mic" class="w-5 h-5"></i></button>
+      <button data-act="filtros-toggle" class="px-3 rounded-2xl border border-gray-700 text-gray-300" aria-label="Filtros"><i data-lucide="sliders-horizontal" class="w-5 h-5"></i></button>
     </div>
     <div id="contagem-busca" class="text-[11px] text-gray-500 -mt-2 mb-3"></div>
-    <div class="flex gap-2 mb-3 flex-wrap">
-      ${[['nome', 'Nome'], ['visitas', 'Mais visitas'], ['pendencias', 'Mais pendências']].map(([o, t]) => `<button data-act="ordem-prom" data-o="${o}" class="px-3 py-2 rounded-xl text-[10px] font-black uppercase border ${ordemPromotores === o ? 'bg-amber-500 text-black border-amber-500' : 'border-gray-700 text-gray-400'}">${t}</button>`).join('')}
-    </div>
+    ${painelFiltros ? painelFiltrosHtml() : ''}
     ${semPendencias() ? '<p class="text-[11px] text-green-400 font-bold mb-3">Nenhum promotor com pendências hoje.</p>' : ''}
-    <div class="flex gap-2 mb-4 flex-wrap">
-      ${[['todos', 'Todos'], ['pendentes', 'Com visitas pendentes'], ['semvisita', 'Sem visita hoje']].map(([f, t]) => `<button data-act="filtro-prom" data-f="${f}" class="px-3 py-2 rounded-xl text-[10px] font-black uppercase border ${filtroPromotor === f ? 'bg-amber-500 text-black border-amber-500' : 'border-gray-700 text-gray-400'}">${t}</button>`).join('')}
-    </div>
-    <button data-act="marcas-agencia" class="card p-4 mb-4 w-full text-left block">
-      <div class="text-[9px] text-gray-500 font-black uppercase">Marcas da agência</div>
-      <div class="text-gray-200 text-sm mt-1">${marcasAgencia().length ? marcasAgencia().map(esc).join(' · ') : 'Nenhuma marca cadastrada. Toque para cadastrar.'}</div>
-    </button>
     <div id="lista-promotores"></div>`);
   const campoBusca = $('#busca'); if (campoBusca) campoBusca.addEventListener('input', () => { busca = campoBusca.value; sessionStorage.setItem('agencia_busca', busca); renderListaPromotores(); });
   renderListaPromotores();
@@ -966,6 +960,15 @@ async function responderSolicitacao(id, status) {
 }
 
 // ---------- apoio da tela principal ----------
+function painelFiltrosHtml() {
+  const chip = (act, attr, valor, rotulo, ativo) => `<button data-act="${act}" data-${attr}="${valor}" class="px-3 py-2 rounded-xl text-[10px] font-black uppercase border ${ativo ? 'bg-amber-500 text-black border-amber-500' : 'border-gray-700 text-gray-400'}">${rotulo}</button>`;
+  return `<div class="card p-4 mb-4">
+    <div class="text-[9px] text-gray-500 font-black uppercase mb-2">Ordenar por</div>
+    <div class="flex gap-2 flex-wrap mb-4">${[['nome', 'Nome'], ['visitas', 'Mais visitas'], ['pendencias', 'Mais pendências']].map(([o, t]) => chip('ordem-prom', 'o', o, t, ordemPromotores === o)).join('')}</div>
+    <div class="text-[9px] text-gray-500 font-black uppercase mb-2">Mostrar</div>
+    <div class="flex gap-2 flex-wrap">${[['todos', 'Todos'], ['pendentes', 'Com visitas pendentes'], ['semvisita', 'Sem visita hoje']].map(([f, t]) => chip('filtro-prom', 'f', f, t, filtroPromotor === f)).join('')}</div>
+  </div>`;
+}
 function pendenciaDe(uid) {
   const l = ultimoResumo && ultimoResumo.ordenados.find(x => x.p.uid === uid);
   if (!l || !l.ok) return { feitas: 0, pendentes: 0, icone: null };
@@ -1385,6 +1388,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'rel-atualizar') { if (atual) abrirRelatorio(atual); }
   else if (act === 'filtro-prom') { filtroPromotor = b.dataset.f; telaPrincipal(); }
   else if (act === 'ordem-prom') { ordemPromotores = b.dataset.o; telaPrincipal(); }
+  else if (act === 'filtros-toggle') { painelFiltros = !painelFiltros; telaPrincipal(); }
   else if (act === 'faq') aviso('<b>Perguntas frequentes</b><br>• Como convido um promotor? Em Configurações, Convites enviados, toque em Convidar.<br>• O que são marcas? São as marcas que você representa. Cada promotor escolhe as dele.<br>• O que é uma solicitação? É um pedido do promotor, como sem visita ou adiar. Você aprova ou recusa.<br>• O convite expira? Sim, depois de 15 dias. Você pode reenviar.', { titulo: 'Ajuda' });
   else if (act === 'novidades') aviso('<b>Novidades</b><br>• Solicitações com notificação no celular.<br>• Relatórios para baixar, com agenda de liberação.<br>• Rodapé com atalhos e busca mais rápida.<br>• Equipe hoje com ícones e ranking.', { titulo: 'Novidades' });
   else if (act === 'rota') abrirRota(uid);
