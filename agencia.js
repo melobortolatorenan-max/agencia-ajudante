@@ -222,6 +222,7 @@ atualizarFaixaConexao();
 
 let user = null, perfil = null, email = null, promotores = [], convites = [], atual = null, mes = new Date(), cache = {}, criando = false, busca = sessionStorage.getItem('agencia_busca') || '';
 let filtroPromotor = 'todos';
+let ordemPromotores = 'nome';
 
 const tela = (html) => { $('#corpo').innerHTML = html; if (window.lucide) lucide.createIcons(); };
 const erroBox = (msg) => msg ? `<p class="text-red-400 text-sm mb-3">${esc(msg)}</p>` : '';
@@ -455,6 +456,10 @@ function telaPrincipal() {
       <button data-act="voz" class="px-4 rounded-2xl border border-amber-500 text-amber-500" aria-label="Pesquisar por voz"><i data-lucide="mic" class="w-5 h-5"></i></button>
     </div>
     <div id="contagem-busca" class="text-[11px] text-gray-500 -mt-2 mb-3"></div>
+    <div class="flex gap-2 mb-3 flex-wrap">
+      ${[['nome', 'Nome'], ['visitas', 'Mais visitas'], ['pendencias', 'Mais pendências']].map(([o, t]) => `<button data-act="ordem-prom" data-o="${o}" class="px-3 py-2 rounded-xl text-[10px] font-black uppercase border ${ordemPromotores === o ? 'bg-amber-500 text-black border-amber-500' : 'border-gray-700 text-gray-400'}">${t}</button>`).join('')}
+    </div>
+    ${semPendencias() ? '<p class="text-[11px] text-green-400 font-bold mb-3">Nenhum promotor com pendências hoje.</p>' : ''}
     <div class="flex gap-2 mb-4 flex-wrap">
       ${[['todos', 'Todos'], ['pendentes', 'Com visitas pendentes'], ['semvisita', 'Sem visita hoje']].map(([f, t]) => `<button data-act="filtro-prom" data-f="${f}" class="px-3 py-2 rounded-xl text-[10px] font-black uppercase border ${filtroPromotor === f ? 'bg-amber-500 text-black border-amber-500' : 'border-gray-700 text-gray-400'}">${t}</button>`).join('')}
     </div>
@@ -562,7 +567,13 @@ function renderListaPromotores() {
   const ordenados = promotores
     .filter(p => norm(p.apelido || p.nome).includes(termo) || (p.marcas || []).some(m => norm(m).includes(termo)))
     .filter(passaFiltro)
-    .sort((a, b) => (a.apelido || a.nome || '').localeCompare(b.apelido || b.nome || '', 'pt-BR'));
+    .sort((a, b) => {
+      if (ordemPromotores === 'visitas' || ordemPromotores === 'pendencias') {
+        const x = pendenciaDe(a.uid), y = pendenciaDe(b.uid);
+        return ordemPromotores === 'visitas' ? y.feitas - x.feitas : y.pendentes - x.pendentes;
+      }
+      return (a.apelido || a.nome || '').localeCompare(b.apelido || b.nome || '', 'pt-BR');
+    });
   const cont = $('#contagem-busca'); if (cont) cont.textContent = (busca || filtroPromotor !== 'todos') ? `${ordenados.length} ${ordenados.length === 1 ? 'resultado' : 'resultados'}` : '';
   box.innerHTML = ordenados.map(p => `
     <div class="card p-4 mb-3 flex items-center gap-2 ${semAgendaHoje(p.uid) ? 'opacity-60' : ''}" data-act="relatorio" data-uid="${esc(p.uid)}">
@@ -742,14 +753,14 @@ function telaConvites() {
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Convites';
   const agora = new Date();
-  const linhasConvites = convites.map(c => {
+  const linhasConvites = [...convites].sort((x, y) => (x.status === 'aceito' ? 1 : 0) - (y.status === 'aceito' ? 1 : 0)).map(c => {
     const exp = dataDe(c.expiraEm);
     const expirado = c.status === 'pendente' && exp && exp < agora;
     const st = expirado ? 'expirado' : c.status;
     const cor = st === 'aceito' ? 'text-green-400' : (st === 'pendente' ? 'text-amber-500' : 'text-red-400');
     return `<div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
       <span class="text-gray-200 text-sm">${esc(c.promotorEmail)}</span>
-      <span class="text-[10px] font-black uppercase ${cor}">${esc(st)}</span>${st === 'expirado' ? `<button data-act="reenviar-convite" data-email="${esc(c.promotorEmail)}" class="ml-2 text-amber-500 text-[10px] font-black uppercase">Reenviar</button>` : ''}${st === 'pendente' ? `<button data-act="remover-convite" data-email="${esc(c.promotorEmail)}" class="ml-2 text-red-500 text-[10px] font-black uppercase">Remover</button>` : ''}</div>`;
+      <span class="text-[10px] font-black uppercase ${cor}">${esc(st)}</span>${st === 'pendente' && exp ? `<span class="text-[10px] text-gray-500 ml-2">${Math.max(0, Math.ceil((exp - agora) / 86400000))} dias</span>` : ''}${st === 'expirado' ? `<button data-act="reenviar-convite" data-email="${esc(c.promotorEmail)}" class="ml-2 text-amber-500 text-[10px] font-black uppercase">Reenviar</button>` : ''}${st === 'pendente' ? `<button data-act="remover-convite" data-email="${esc(c.promotorEmail)}" class="ml-2 text-red-500 text-[10px] font-black uppercase">Remover</button>` : ''}</div>`;
   }).join('');
   tela(`
     <button data-act="config" class="text-amber-500 text-[11px] font-black uppercase mb-3">← Configurações</button>
@@ -907,6 +918,7 @@ function ouvirSolicitacoes() {
 }
 
 let ordemSol = 'data';
+let buscaSol = '';
 function tempoEspera(s) {
   const dt = s.criadoEm && s.criadoEm.toDate ? s.criadoEm.toDate() : null;
   if (!dt) return '';
@@ -918,7 +930,7 @@ function tempoEspera(s) {
 function telaSolicitacoes() {
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Solicitações';
-  const ordenadas = [...solicitacoesAg].sort((x, y) => ordemSol === 'promotor'
+  const ordenadas = [...solicitacoesAg].filter(s => norm(s.lojaNome).includes(norm(buscaSol))).sort((x, y) => ordemSol === 'promotor'
     ? (x.promotorNome || '').localeCompare(y.promotorNome || '', 'pt-BR')
     : ((y.criadoEm && y.criadoEm.toMillis ? y.criadoEm.toMillis() : 0) - (x.criadoEm && x.criadoEm.toMillis ? x.criadoEm.toMillis() : 0)));
   const tipos = { sem_visita: 'Sem visita hoje', adiar: 'Adiar visita', dias: 'Dias de visita' };
@@ -939,6 +951,8 @@ function telaSolicitacoes() {
       </div>
     </div>`).join('');
   tela(`<button data-act="voltar" class="text-amber-500 text-[11px] font-black uppercase mb-3">← Promotores</button>
+    <p class="text-[11px] text-gray-400 mb-2">${solicitacoesAg.filter(s => s.tipo === 'sem_visita').length} sem visita · ${solicitacoesAg.filter(s => s.tipo === 'adiar').length} adiar · ${solicitacoesAg.filter(s => s.tipo === 'dias').length} dias de visita</p>
+    <input id="busca-sol" class="campo mb-3" placeholder="Pesquisar pela loja" value="${esc(buscaSol)}">
     <div class="flex gap-2 mb-3">${[['data', 'Mais recentes'], ['promotor', 'Por promotor']].map(([o, t]) => `<button data-act="sol-ordem" data-o="${o}" class="px-3 py-2 rounded-xl text-[10px] font-black uppercase border ${ordemSol === o ? 'bg-amber-500 text-black border-amber-500' : 'border-gray-700 text-gray-400'}">${t}</button>`).join('')}</div>
     ${lista || '<p class="text-gray-500 text-sm">Nenhuma solicitação pendente.</p>'}`);
 }
@@ -952,6 +966,19 @@ async function responderSolicitacao(id, status) {
 }
 
 // ---------- apoio da tela principal ----------
+function pendenciaDe(uid) {
+  const l = ultimoResumo && ultimoResumo.ordenados.find(x => x.p.uid === uid);
+  if (!l || !l.ok) return { feitas: 0, pendentes: 0, icone: null };
+  const resolvidas = l.feitas + l.semVisita + l.adiadas;
+  const pendentes = Math.max(0, l.previstas - resolvidas);
+  const icone = l.previstas === 0 ? 'minus-circle' : (pendentes === 0 ? 'check-circle' : (l.feitas === 0 && l.semVisita === 0 ? 'alert-triangle' : 'clock'));
+  return { feitas: l.feitas, pendentes, icone };
+}
+function semPendencias() {
+  if (!ultimoResumo) return false;
+  const ok = ultimoResumo.ordenados.filter(l => l.ok && l.previstas > 0);
+  return ok.length > 0 && ok.every(l => l.feitas + l.semVisita + l.adiadas >= l.previstas);
+}
 const CORES_MARCA = ['#f59e0b', '#38bdf8', '#4ade80', '#f472b6', '#a78bfa'];
 const semAgendaHoje = (uid) => !!(ultimoResumo && ultimoResumo.ordenados.some(l => l.p.uid === uid && l.ok && l.previstas === 0 && l.adiadas === 0));
 function passaFiltro(p) {
@@ -971,6 +998,24 @@ function barraCumprimento() {
   const resolvidas = ok.reduce((t, l) => t + l.feitas + l.semVisita + l.adiadas, 0);
   const pct = Math.min(100, Math.round(resolvidas / previstas * 100));
   return `<div class="card p-3 mb-4"><div class="flex justify-between text-[10px] font-black uppercase text-gray-400 mb-2"><span>Cumprimento da equipe hoje</span><span class="text-amber-500">${pct}%</span></div><div class="h-2 rounded bg-gray-800 overflow-hidden"><div class="h-2 bg-amber-500" style="width:${pct}%"></div></div></div>`;
+}
+
+// Reenvia todos os convites expirados de uma vez
+async function reenviarExpirados() {
+  const agora = new Date();
+  const exp = convites.filter(c => c.status === 'pendente' && dataDe(c.expiraEm) && dataDe(c.expiraEm) < agora);
+  if (!exp.length) return alert('Não há convites expirados.');
+  const novoFim = new Date(agora.getTime() + 15 * 86400000);
+  try {
+    for (const c of exp) {
+      const pe = c.promotorEmail;
+      await setDoc(doc(db, 'convites', pe, 'pedidos', user.uid), { agenciaUid: user.uid, agenciaNome: perfil.nome, agenciaEmail: email, promotorEmail: pe, status: 'pendente', criadoEm: agora, expiraEm: novoFim });
+      await setDoc(doc(db, 'agencias', user.uid, 'convites', pe), { promotorEmail: pe, status: 'pendente', criadoEm: agora, expiraEm: novoFim });
+    }
+    await carregarConvites();
+    telaConvites();
+    alert(`${exp.length} convite(s) reenviado(s).`);
+  } catch (err) { console.error(err); alert('Não foi possível reenviar agora. Verifique a internet.'); }
 }
 
 // ---------- conta: senha, compartilhar e excluir ----------
@@ -1095,6 +1140,8 @@ function telaConfig(sub) {
     ${item('contraste-alternar', 'Alto contraste', contraste ? 'Ligado (toque para desligar)' : 'Desligado (toque para ligar)')}
     ${item('compacta-alternar', 'Lista compacta', compacta ? 'Ligada (toque para desligar)' : 'Desligada (toque para ligar)')}
     ${item('ativar-notif', 'Notificações no celular', 'Receber aviso quando um promotor pedir aprovação')}
+    ${item('faq', 'Perguntas frequentes', 'Dúvidas comuns sobre convites, marcas e solicitações')}
+    ${item('novidades', 'Novidades', 'Veja as últimas atualizações do app')}
     ${item('instalar', 'Aplicativo', 'Como instalar na tela inicial do celular')}
     <a href="mailto:melobortolato.renan@gmail.com?subject=Agência%20-%20Promotor%20Ajudante" class="card p-4 mb-3 block"><div class="text-white font-black italic uppercase text-sm">Central de atendimento</div><div class="text-gray-500 text-[11px] mt-1">Fale com a Melo Staff por e-mail</div></a>
     ${item('termos', 'Termos de uso', 'Regras de uso do aplicativo')}
@@ -1337,6 +1384,9 @@ document.addEventListener('click', async (e) => {
   else if (act === 'relatorio') abrirRelatorio(uid);
   else if (act === 'rel-atualizar') { if (atual) abrirRelatorio(atual); }
   else if (act === 'filtro-prom') { filtroPromotor = b.dataset.f; telaPrincipal(); }
+  else if (act === 'ordem-prom') { ordemPromotores = b.dataset.o; telaPrincipal(); }
+  else if (act === 'faq') aviso('<b>Perguntas frequentes</b><br>• Como convido um promotor? Em Configurações, Convites enviados, toque em Convidar.<br>• O que são marcas? São as marcas que você representa. Cada promotor escolhe as dele.<br>• O que é uma solicitação? É um pedido do promotor, como sem visita ou adiar. Você aprova ou recusa.<br>• O convite expira? Sim, depois de 15 dias. Você pode reenviar.', { titulo: 'Ajuda' });
+  else if (act === 'novidades') aviso('<b>Novidades</b><br>• Solicitações com notificação no celular.<br>• Relatórios para baixar, com agenda de liberação.<br>• Rodapé com atalhos e busca mais rápida.<br>• Equipe hoje com ícones e ranking.', { titulo: 'Novidades' });
   else if (act === 'rota') abrirRota(uid);
   else if (act === 'renomear') renomear(uid);
   else if (act === 'planilha') baixarPlanilha(uid);
@@ -1353,6 +1403,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'config-sub') telaConfig(b.dataset.sub);
   else if (act === 'equipe-hoje') telaEquipeHoje();
   else if (act === 'convites') telaConvites();
+  else if (act === 'reenviar-expirados') reenviarExpirados();
   else if (act === 'redefinir-senha') resetSenha(email);
   else if (act === 'esqueci') esqueciSenha();
   else if (act === 'trocar-perfil') mostrarEscolhaPerfil();
@@ -1389,3 +1440,8 @@ document.addEventListener('click', async (e) => {
   document.body.appendChild(b);
   window.addEventListener('scroll', () => { b.style.display = window.scrollY > 400 ? 'block' : 'none'; }, { passive: true });
 })();
+
+// Pesquisa de solicitações pela loja (atualiza ao sair do campo ou tocar em enter)
+document.addEventListener('change', (e) => {
+  if (e.target && e.target.id === 'busca-sol') { buscaSol = e.target.value; telaSolicitacoes(); }
+});
