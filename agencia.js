@@ -223,6 +223,7 @@ atualizarFaixaConexao();
 let user = null, perfil = null, email = null, promotores = [], convites = [], atual = null, mes = new Date(), cache = {}, criando = false, busca = sessionStorage.getItem('agencia_busca') || '';
 let filtroPromotor = 'todos';
 let painelFiltros = false;
+let periodoRel = 7;
 let ordemPromotores = 'nome';
 
 const tela = (html) => { $('#corpo').innerHTML = html; if (window.lucide) lucide.createIcons(); };
@@ -441,13 +442,13 @@ function telaPrincipal() {
   const nav = $('#rodape-nav'); if (nav) { nav.classList.remove('hidden'); document.body.classList.add('com-rodape'); }
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Promotores';
-  const rotulo = $('#rotulo-agencia'); if (rotulo) rotulo.textContent = 'Agência' + (perfil && perfil.nome ? ' · ' + perfil.nome : '');
-  const marcasTopo = $('#marcas-topo'); if (marcasTopo) marcasTopo.textContent = marcasAgencia().length ? 'Marcas: ' + marcasAgencia().join(' · ') : '';
+  const rotulo = $('#rotulo-agencia'); if (rotulo) rotulo.textContent = 'Agência' + ((perfil && (perfil.nomeExibido || perfil.nome)) ? ' · ' + (perfil.nomeExibido || perfil.nome) : '');
+  const marcasTopo = $('#marcas-topo'); if (marcasTopo) marcasTopo.innerHTML = marcasAgencia().map(m => logosMarcas()[m] ? `<img src="${logosMarcas()[m]}" alt="${esc(m)}" class="inline-block h-6 w-auto mr-3 align-middle">` : `<span class="mr-3">${esc(m)}</span>`).join('');
   atual = null;
   tela(`
     ${('Notification' in window) && Notification.permission !== 'granted' ? `<button data-act="ativar-notif" class="card p-4 mb-4 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Ativar notificações</div><div class="text-gray-500 text-[11px] mt-1">Receba aviso no celular quando um promotor pedir aprovação</div></button>` : ''}
     ${solicitacoesAg.length ? `<button data-act="solicitacoes" class="card p-4 mb-4 w-full text-left block" style="border:1px solid rgba(245,158,11,0.6)"><div class="text-amber-500 font-black italic uppercase text-sm">Solicitações pendentes · ${solicitacoesAg.length}</div><div class="text-gray-400 text-[11px] mt-1">Sem visita, adiar visita ou dias de visita aguardando sua aprovação</div></button>` : ''}
-    <div class="text-xs text-gray-500 mb-3">${promotores.length} ${promotores.length === 1 ? 'promotor ativo' : 'promotores ativos'}</div>
+    <div class="text-xs text-gray-500 mb-3">${promotores.length} ${promotores.length === 1 ? 'promotor ativo' : 'promotores ativos'}${ultimoResumo ? ` · <b class="text-amber-500">${promotores.filter(p => pendenciaDe(p.uid).pendentes > 0).length} com visita pendente</b>` : ''}</div>
     ${ultimaLiberacao() ? '<button data-act="config-sub" data-sub="relatorios" class="card p-4 mb-4 w-full text-left block" style="border:1px solid rgba(245,158,11,0.6)"><div class="text-amber-500 font-black italic uppercase text-sm">Relatório semanal disponível</div><div class="text-gray-500 text-[11px] mt-1">Toque para baixar</div></button>' : ''}
     ${barraCumprimento()}
     <div class="flex gap-2 mb-4">
@@ -562,6 +563,8 @@ function renderListaPromotores() {
     .filter(p => norm(p.apelido || p.nome).includes(termo) || (p.marcas || []).some(m => norm(m).includes(termo)))
     .filter(passaFiltro)
     .sort((a, b) => {
+      const fa = fixados().includes(a.uid) ? 0 : 1, fb = fixados().includes(b.uid) ? 0 : 1;
+      if (fa !== fb) return fa - fb;
       if (ordemPromotores === 'visitas' || ordemPromotores === 'pendencias') {
         const x = pendenciaDe(a.uid), y = pendenciaDe(b.uid);
         return ordemPromotores === 'visitas' ? y.feitas - x.feitas : y.pendentes - x.pendentes;
@@ -573,8 +576,9 @@ function renderListaPromotores() {
     <div class="card p-4 mb-3 flex items-center gap-2 ${semAgendaHoje(p.uid) ? 'opacity-60' : ''}" data-act="relatorio" data-uid="${esc(p.uid)}">
       <button data-act="relatorio" data-uid="${esc(p.uid)}" class="flex-1 text-left">
         <div class="text-white font-black italic uppercase text-sm">${esc(p.apelido || p.nome || 'Promotor')}</div>
-        <div class="text-[11px] mt-1">${(p.marcas || []).length ? (p.marcas || []).map((m, i) => `<span style="color:${CORES_MARCA[(norm(m).length + i) % CORES_MARCA.length]}">${esc(m)}</span>`).join(' · ') : '<span class="text-gray-500">Todas as marcas</span>'}</div>
+        <div class="text-[11px] mt-1">${(p.marcas || []).length ? (p.marcas || []).map((m, i) => logosMarcas()[m] ? `<img src="${logosMarcas()[m]}" alt="${esc(m)}" class="inline-block h-5 w-auto mr-2 align-middle">` : `<span style="color:${CORES_MARCA[(norm(m).length + i) % CORES_MARCA.length]}">${esc(m)}</span>`).join(' ') : '<span class="text-gray-500">Todas as marcas</span>'}</div>
       </button>
+      <button data-act="fixar" data-uid="${esc(p.uid)}" class="p-2 text-amber-500" aria-label="Fixar no topo"><i data-lucide="pin" class="w-4 h-4"></i></button>
       <button data-act="marcas-promotor" data-uid="${esc(p.uid)}" class="p-2 text-amber-500" aria-label="Marcas do promotor"><i data-lucide="tags" class="w-4 h-4"></i></button>
       <button data-act="renomear" data-uid="${esc(p.uid)}" class="p-2 text-amber-500" aria-label="Alterar nome"><i data-lucide="pencil" class="w-4 h-4"></i></button>
       <button data-act="planilha" data-uid="${esc(p.uid)}" class="p-2 text-amber-500" aria-label="Baixar planilha"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></button>
@@ -671,7 +675,7 @@ function telaMarcasAgencia(msg = '') {
     <p class="text-gray-500 text-xs mb-4">Cadastre as marcas que a agência representa. Depois, escolha quais marcas cada promotor atende.</p>
     ${erroBox(msg)}
     <div class="card p-4 mb-4">
-      ${lista.length ? lista.map(m => `<div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0"><span class="text-white text-sm font-bold">${esc(m)}</span><button data-act="rem-marca" data-nome="${esc(m)}" class="text-red-500 text-[10px] font-black uppercase">Remover</button></div>`).join('') : '<div class="text-gray-500 text-xs">Nenhuma marca ainda.</div>'}
+      ${lista.length ? lista.map(m => `<div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0"><span class="text-white text-sm font-bold">${esc(m)}</span><div class="flex items-center gap-3">${logosMarcas()[m] ? `<img src="${logosMarcas()[m]}" alt="" class="h-8 w-auto">` : ''}<button data-act="logo-marca" data-nome="${esc(m)}" class="text-amber-500 text-[10px] font-black uppercase">Logo</button><button data-act="rem-marca" data-nome="${esc(m)}" class="text-red-500 text-[10px] font-black uppercase">Remover</button></div></div>`).join('') : '<div class="text-gray-500 text-xs">Nenhuma marca ainda.</div>'}
     </div>
     <form id="f-marca" class="flex gap-2">
       <input name="nome" class="campo" placeholder="Nome da marca" maxlength="60" required>
@@ -946,6 +950,7 @@ function telaSolicitacoes() {
     </div>`).join('');
   tela(`<button data-act="voltar" class="text-amber-500 text-[11px] font-black uppercase mb-3">← Promotores</button>
     <p class="text-[11px] text-gray-400 mb-2">${solicitacoesAg.filter(s => s.tipo === 'sem_visita').length} sem visita · ${solicitacoesAg.filter(s => s.tipo === 'adiar').length} adiar · ${solicitacoesAg.filter(s => s.tipo === 'dias').length} dias de visita</p>
+    ${solicitacoesAg.length > 1 ? `<button data-act="sol-aprovar-todas" class="w-full py-3 mb-3 rounded-xl bg-amber-500 text-black text-[10px] font-black uppercase">Aprovar todas (${solicitacoesAg.length})</button>` : ''}
     <input id="busca-sol" class="campo mb-3" placeholder="Pesquisar pela loja" value="${esc(buscaSol)}">
     <div class="flex gap-2 mb-3">${[['data', 'Mais recentes'], ['promotor', 'Por promotor']].map(([o, t]) => `<button data-act="sol-ordem" data-o="${o}" class="px-3 py-2 rounded-xl text-[10px] font-black uppercase border ${ordemSol === o ? 'bg-amber-500 text-black border-amber-500' : 'border-gray-700 text-gray-400'}">${t}</button>`).join('')}</div>
     ${lista || '<p class="text-gray-500 text-sm">Nenhuma solicitação pendente.</p>'}`);
@@ -959,7 +964,48 @@ async function responderSolicitacao(id, status) {
   } catch (err) { console.error(err); alert('Não consegui responder agora. Tente de novo.'); }
 }
 
+// ---------- logos das marcas ----------
+const logosMarcas = () => (perfil && perfil.logosMarcas) || {};
+function imagemParaLogo(arquivo) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 160, k = Math.min(max / img.width, max / img.height, 1);
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL('image/webp', 0.8));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(arquivo);
+  });
+}
+function escolherLogoMarca(nome) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    try {
+      const url = await imagemParaLogo(f);
+      if (url.length > 150000) return alert('A imagem ficou grande demais. Use uma logo mais simples.');
+      const novo = { ...logosMarcas(), [nome]: url };
+      await updateDoc(doc(db, 'agencias', user.uid), { logosMarcas: novo });
+      perfil.logosMarcas = novo;
+      telaMarcasAgencia();
+    } catch (err) { console.error(err); alert('Não foi possível salvar a logo. Tente de novo.'); }
+  };
+  inp.click();
+}
+
 // ---------- apoio da tela principal ----------
+const fixados = () => { try { return JSON.parse(localStorage.getItem('agencia_fixados') || '[]'); } catch (e) { return []; } };
+function alternarFixado(uid) {
+  const lista = fixados();
+  const nova = lista.includes(uid) ? lista.filter(x => x !== uid) : [...lista, uid];
+  localStorage.setItem('agencia_fixados', JSON.stringify(nova));
+  telaPrincipal();
+}
 function painelFiltrosHtml() {
   const chip = (act, attr, valor, rotulo, ativo) => `<button data-act="${act}" data-${attr}="${valor}" class="px-3 py-2 rounded-xl text-[10px] font-black uppercase border ${ativo ? 'bg-amber-500 text-black border-amber-500' : 'border-gray-700 text-gray-400'}">${rotulo}</button>`;
   return `<div class="card p-4 mb-4">
@@ -1019,6 +1065,32 @@ async function reenviarExpirados() {
     telaConvites();
     alert(`${exp.length} convite(s) reenviado(s).`);
   } catch (err) { console.error(err); alert('Não foi possível reenviar agora. Verifique a internet.'); }
+}
+
+// Nome exibido no cabeçalho (não altera o nome cadastrado)
+async function salvarNomeExibido(e) {
+  e.preventDefault();
+  const nome = String(new FormData(e.target).get('nome') || '').trim().slice(0, 40);
+  if (!nome) return alert('Digite um nome.');
+  try {
+    await updateDoc(doc(db, 'agencias', user.uid), { nomeExibido: nome });
+    perfil.nomeExibido = nome;
+    alert('Nome salvo.');
+  } catch (err) { console.error(err); alert('Não foi possível salvar o nome. Verifique a internet.'); }
+}
+
+// Aprova todas as solicitações pendentes de uma vez
+async function aprovarTodas() {
+  const lista = [...solicitacoesAg];
+  if (!lista.length) return alert('Não há solicitações pendentes.');
+  if (!(await confirmarTema(`Aprovar ${lista.length} solicitação(ões)?`))) return;
+  try {
+    for (const s of lista) {
+      await updateDoc(doc(db, 'solicitacoes', s.id), { status: 'aprovada', respondidoEm: new Date(), respondidoPor: email });
+    }
+    solicitacoesAg = [];
+    telaSolicitacoes();
+  } catch (err) { console.error(err); alert('Não foi possível aprovar todas. Verifique a internet.'); }
 }
 
 // ---------- conta: senha, compartilhar e excluir ----------
@@ -1117,6 +1189,7 @@ function telaConfig(sub) {
   let corpo;
   if (configSub === 'conta') corpo = `${voltar}${titulo('Minha conta')}
     <div class="card p-4 mb-3"><div class="text-[9px] text-gray-500 font-black uppercase mb-1">Agência</div><div class="text-white font-black italic uppercase text-sm truncate">${esc((perfil && perfil.nome) || 'Sem nome')}</div><div class="text-gray-400 text-xs truncate">${esc(email || '')}</div></div>
+    <form id="f-nome-exibido" class="card p-4 mb-3 space-y-2"><div class="text-[9px] text-gray-500 font-black uppercase">Nome exibido no app</div><input name="nome" class="campo" maxlength="40" value="${esc((perfil && (perfil.nomeExibido || perfil.nome)) || '')}"><button class="btn-line">Salvar nome</button></form>
     ${item('plano', 'Plano de assinatura', 'Em breve')}
     ${item('redefinir-senha', 'Redefinir senha', 'Receba um link no e-mail para trocar a senha')}
     <button data-act="excluir-conta" class="w-full py-4 rounded-xl border border-red-900/50 text-[10px] font-black uppercase text-red-500 mt-4">Excluir minha conta</button>`;
@@ -1157,6 +1230,7 @@ function telaConfig(sub) {
     <p class="text-center text-[10px] text-gray-600 mt-6">Agência · ${VERSAO_AGENCIA}</p>`;
   tela(corpo);
   ligarForm('f-agenda', salvarAgenda);
+  ligarForm('f-nome-exibido', salvarNomeExibido);
 }
 
 function telaEquipeHoje() {
@@ -1178,7 +1252,7 @@ async function abrirRelatorio(uid) {
   try {
     const d = await dadosFiltrados(uid);
     const hoje = isoLocal(new Date());
-    const ini = isoLocal(new Date(Date.now() - 6 * 86400000));
+    const ini = isoLocal(new Date(Date.now() - (periodoRel - 1) * 86400000));
     const dentro = (iso) => !!iso && iso >= ini && iso <= hoje;
     const marcasPromotor = (p.marcas && p.marcas.length) ? p.marcas : [...new Set(d.lojas.flatMap(l => (l.marcas || []).map(m => String(m.nome).trim())).filter(Boolean))];
 
@@ -1232,7 +1306,9 @@ async function abrirRelatorio(uid) {
         <div class="text-white font-black text-lg">${esc(p.nome || '')}</div>
         <div class="text-[9px] text-gray-500 font-black uppercase mt-3">Marcas que atende</div>
         <div class="text-gray-200 text-sm">${marcasPromotor.map(esc).join(' · ') || 'Nenhuma marca'}</div>
+        <div class="flex gap-2 mt-2">${[[7, '7 dias'], [15, '15 dias'], [30, '30 dias']].map(([d2, t]) => `<button data-act="periodo-rel" data-d="${d2}" class="px-3 py-1 rounded-lg text-[10px] font-black uppercase border ${periodoRel === d2 ? 'bg-amber-500 text-black border-amber-500' : 'border-gray-700 text-gray-400'}">${t}</button>`).join('')}</div>
         <div class="text-[10px] text-gray-500 mt-2">Período: ${dataBR(ini)} a ${dataBR(hoje)}</div>
+        <div class="text-[10px] text-gray-400 mt-1">Retirado por marca: <b class="text-gray-200">${(() => { const t = {}; d.vencidos.filter(x => dentro(x.dataRetirada)).forEach(x => { const m = String(x.marcaNome || x.marca || 'Sem marca'); t[m] = (t[m] || 0) + (Number(x.qtd) || 0); }); return Object.entries(t).map(([m, q]) => `${esc(m)}: ${q} un.`).join(' · ') || 'nenhuma'; })()}</b></div>
         <div class="text-[10px] text-gray-400 mt-1">Última visita registrada: <b class="text-gray-200">${ultimaVisitaTxt(d)}</b></div>
       </div>
       ${d.semFiltro ? '<div class="card p-3 mb-3 text-amber-500 text-[11px] font-bold">Este promotor ainda não tem marcas escolhidas. Mostrando tudo. Toque na etiqueta para escolher.</div>' : ''}
@@ -1389,6 +1465,9 @@ document.addEventListener('click', async (e) => {
   else if (act === 'filtro-prom') { filtroPromotor = b.dataset.f; telaPrincipal(); }
   else if (act === 'ordem-prom') { ordemPromotores = b.dataset.o; telaPrincipal(); }
   else if (act === 'filtros-toggle') { painelFiltros = !painelFiltros; telaPrincipal(); }
+  else if (act === 'fixar') alternarFixado(b.dataset.uid);
+  else if (act === 'sol-aprovar-todas') aprovarTodas();
+  else if (act === 'periodo-rel') { periodoRel = Number(b.dataset.d); abrirRelatorio(atual); }
   else if (act === 'faq') aviso('<b>Perguntas frequentes</b><br>• Como convido um promotor? Em Configurações, Convites enviados, toque em Convidar.<br>• O que são marcas? São as marcas que você representa. Cada promotor escolhe as dele.<br>• O que é uma solicitação? É um pedido do promotor, como sem visita ou adiar. Você aprova ou recusa.<br>• O convite expira? Sim, depois de 15 dias. Você pode reenviar.', { titulo: 'Ajuda' });
   else if (act === 'novidades') aviso('<b>Novidades</b><br>• Solicitações com notificação no celular.<br>• Relatórios para baixar, com agenda de liberação.<br>• Rodapé com atalhos e busca mais rápida.<br>• Equipe hoje com ícones e ranking.', { titulo: 'Novidades' });
   else if (act === 'rota') abrirRota(uid);
@@ -1425,6 +1504,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'remover-convite') removerConvite(b.dataset.email);
   else if (act === 'marcas-agencia') telaMarcasAgencia();
   else if (act === 'marcas-promotor') telaMarcasPromotor(uid);
+  else if (act === 'logo-marca') escolherLogoMarca(b.dataset.nome);
   else if (act === 'rem-marca') salvarMarcasAgencia(marcasAgencia().filter(m => m !== b.dataset.nome));
   else if (act === 'voz') iniciarVoz();
   else if (act === 'voltar') telaPrincipal();
