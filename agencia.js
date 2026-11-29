@@ -442,13 +442,14 @@ function telaPrincipal() {
   const nav = $('#rodape-nav'); if (nav) { nav.classList.remove('hidden'); document.body.classList.add('com-rodape'); }
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Promotores';
+  ouvirPresenca();
   const rotulo = $('#rotulo-agencia'); if (rotulo) rotulo.textContent = 'Agência' + ((perfil && (perfil.nomeExibido || perfil.nome)) ? ' · ' + (perfil.nomeExibido || perfil.nome) : '');
   const marcasTopo = $('#marcas-topo'); if (marcasTopo) marcasTopo.innerHTML = marcasAgencia().map(m => logosMarcas()[m] ? `<img src="${logosMarcas()[m]}" alt="${esc(m)}" class="inline-block h-6 w-auto mr-3 align-middle">` : `<span class="mr-3">${esc(m)}</span>`).join('');
   atual = null;
   tela(`
     ${('Notification' in window) && Notification.permission !== 'granted' ? `<button data-act="ativar-notif" class="card p-4 mb-4 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Ativar notificações</div><div class="text-gray-500 text-[11px] mt-1">Receba aviso no celular quando um promotor pedir aprovação</div></button>` : ''}
     ${solicitacoesAg.length ? `<button data-act="solicitacoes" class="card p-4 mb-4 w-full text-left block" style="border:1px solid rgba(245,158,11,0.6)"><div class="text-amber-500 font-black italic uppercase text-sm">Solicitações pendentes · ${solicitacoesAg.length}</div><div class="text-gray-400 text-[11px] mt-1">Sem visita, adiar visita ou dias de visita aguardando sua aprovação</div></button>` : ''}
-    <div class="text-xs text-gray-500 mb-3">${promotores.length} ${promotores.length === 1 ? 'promotor ativo' : 'promotores ativos'}${ultimoResumo ? ` · <b class="text-amber-500">${promotores.filter(p => pendenciaDe(p.uid).pendentes > 0).length} com visita pendente</b>` : ''}</div>
+    <div id="contagem-equipe" class="text-xs text-gray-500 mb-3"></div>
     ${ultimaLiberacao() ? '<button data-act="config-sub" data-sub="relatorios" class="card p-4 mb-4 w-full text-left block" style="border:1px solid rgba(245,158,11,0.6)"><div class="text-amber-500 font-black italic uppercase text-sm">Relatório semanal disponível</div><div class="text-gray-500 text-[11px] mt-1">Toque para baixar</div></button>' : ''}
     ${barraCumprimento()}
     <div class="flex gap-2 mb-4">
@@ -465,6 +466,7 @@ function telaPrincipal() {
     <div id="lista-promotores"></div>`);
   const campoBusca = $('#busca'); if (campoBusca) campoBusca.addEventListener('input', () => { busca = campoBusca.value; sessionStorage.setItem('agencia_busca', busca); renderListaPromotores(); });
   renderListaPromotores();
+  atualizarOnline();
   if (user && !localStorage.getItem('agencia_tutorial_visto_' + user.uid)) mostrarTutorial();
 }
 
@@ -511,11 +513,11 @@ async function carregarResumo() {
     const [txt, cls, icone] = situacao(l);
     const pct = l.previstas ? Math.min(100, Math.round(resolvidas(l) / l.previstas * 100)) : 0;
     return `<tr class="${zebra} border-t border-gray-800">
-      <td class="px-4 py-3 align-top"><div class="text-white font-bold leading-tight">${nome}</div><span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md border text-[9px] font-black uppercase whitespace-nowrap ${cls}"><i data-lucide="${icone}" class="w-3 h-3"></i>${txt}</span>${l.motivos.map(m => `<div class="text-[10px] text-gray-400 mt-1 leading-tight break-words max-w-[9rem]"><span class="text-gray-500">${esc(m.loja || 'Loja')}:</span> <span class="text-gray-200">${esc(m.motivo || 'sem motivo')}</span></div>`).join('')}</td>
+      <td class="px-2 py-3 align-top"><div class="text-white font-bold leading-tight break-words">${nome}</div><span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md border text-[9px] font-black uppercase whitespace-nowrap ${cls}"><i data-lucide="${icone}" class="w-3 h-3"></i>${txt}</span>${l.motivos.map(m => `<div class="text-[10px] text-gray-400 mt-1 leading-tight break-words max-w-[9rem]"><span class="text-gray-500">${esc(m.loja || 'Loja')}:</span> <span class="text-gray-200">${esc(m.motivo || 'sem motivo')}</span></div>`).join('')}</td>
       <td class="px-2 py-3 text-center"><div class="text-amber-500 font-black">${l.feitas}<span class="text-gray-500 font-bold"> / ${l.previstas}</span></div><div class="h-1.5 w-16 mx-auto mt-1 rounded bg-gray-800 overflow-hidden"><div class="h-1.5 bg-amber-500" style="width:${pct}%"></div></div></td>
       <td class="px-2 py-3 text-center font-black ${l.semVisita ? 'text-red-400' : 'text-gray-600'}">${l.semVisita}</td>
       <td class="px-2 py-3 text-center font-black ${l.adiadas ? 'text-amber-500' : 'text-gray-600'}">${l.adiadas}</td>
-      <td class="px-4 py-3 text-right font-black text-amber-500">${l.saidas}<span class="text-gray-500 font-bold text-[10px]"> un.</span></td>
+      <td class="px-2 py-3 text-right font-black text-amber-500">${l.saidas}<span class="text-gray-500 font-bold text-[10px]"> un.</span></td>
     </tr>`;
   }).join('');
   const T = ordenados.filter(l => l.ok).reduce((t, l) => ({ f: t.f + l.feitas, p: t.p + l.previstas, s: t.s + l.semVisita, a: t.a + l.adiadas, u: t.u + l.saidas }), { f: 0, p: 0, s: 0, a: 0, u: 0 });
@@ -526,18 +528,18 @@ async function carregarResumo() {
       <div><div class="text-[9px] text-gray-500 font-black uppercase">Andamento do dia</div><div class="text-amber-500 font-black italic uppercase text-xl">${dataBR(hoje)}</div></div>
       <div class="text-[10px] text-gray-500">Atualizado ${hora}</div>
     </div>
-    <div class="overflow-x-auto">
-      <table class="w-full text-sm">
+    <div>
+      <table class="w-full text-[11px] table-fixed">
         <thead><tr class="text-[9px] text-gray-500 font-black uppercase whitespace-nowrap">
-          <th class="px-4 py-2 text-left">Promotor</th><th class="px-2 py-2 text-center">Visitas</th><th class="px-2 py-2 text-center">Sem visita</th><th class="px-2 py-2 text-center">Adiadas</th><th class="px-4 py-2 text-right">Retirado</th>
+          <th class="px-2 py-2 text-left w-[34%]">Promotor</th><th class="px-2 py-2 text-center">Visitas</th><th class="px-2 py-2 text-center">Sem visita</th><th class="px-2 py-2 text-center">Adiadas</th><th class="px-2 py-2 text-right">Retirado</th>
         </tr></thead>
         <tbody>${linhasHtml}</tbody>
         <tfoot><tr class="border-t-2 border-amber-500 bg-amber-500/10">
-          <td class="px-4 py-3 text-amber-500 font-black uppercase text-[11px]">Total</td>
+          <td class="px-2 py-3 text-amber-500 font-black uppercase text-[10px]">Total</td>
           <td class="px-2 py-3 text-center text-amber-500 font-black">${T.f} / ${T.p}</td>
           <td class="px-2 py-3 text-center text-red-400 font-black">${T.s}</td>
           <td class="px-2 py-3 text-center text-amber-500 font-black">${T.a}</td>
-          <td class="px-4 py-3 text-right text-amber-500 font-black">${T.u} un.</td>
+          <td class="px-2 py-3 text-right text-amber-500 font-black">${T.u} un.</td>
         </tr></tfoot>
       </table>
     </div>
@@ -996,6 +998,28 @@ function escolherLogoMarca(nome) {
     } catch (err) { console.error(err); alert('Não foi possível salvar a logo. Tente de novo.'); }
   };
   inp.click();
+}
+
+// ---------- presença: quem está com o app aberto (último sinal nos últimos 3 min) ----------
+let presencas = {};
+let presencaOuvida = false;
+function ouvirPresenca() {
+  if (presencaOuvida) return;
+  presencaOuvida = true;
+  onSnapshot(collection(db, 'presenca'), (snap) => {
+    presencas = {};
+    snap.docs.forEach(d => { const t = d.data().ultimo; presencas[d.id] = t && t.toMillis ? t.toMillis() : 0; });
+    atualizarOnline();
+  }, (e) => console.warn('presenca:', e));
+  setInterval(atualizarOnline, 30000);
+}
+function contarOnline() {
+  const limite = Date.now() - 3 * 60 * 1000;
+  return promotores.filter(p => (presencas[p.uid] || 0) >= limite).length;
+}
+function atualizarOnline() {
+  const el = $('#contagem-equipe');
+  if (el) el.innerHTML = `Promotores cadastrados: <b class="text-gray-200">${promotores.length}</b> <span class="text-gray-600">|</span> Online: <b class="text-amber-500">${contarOnline()}</b>`;
 }
 
 // ---------- apoio da tela principal ----------
