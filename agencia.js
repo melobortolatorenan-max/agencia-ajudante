@@ -271,20 +271,29 @@ function telaEntrar(msg = '') {
   $('#topo').classList.add('hidden');
   const nav = $('#rodape-nav'); if (nav) { nav.classList.add('hidden'); document.body.classList.remove('com-rodape'); }
   tela(`
-    <section class="min-h-[85vh] flex flex-col items-center justify-center text-center">
-      <img src="logo.png" class="w-28 h-28 rounded-full p-3 bg-black ring-2 ring-amber-500/50 shadow-[0_0_40px_rgba(245,158,11,0.35)]" alt="">
-      <div class="mt-6 text-[10px] font-bold text-gray-500 uppercase tracking-[0.3em]">Agência</div>
-      <div class="text-3xl font-black text-amber-500 italic uppercase">Promotor Ajudante</div>
-      <div class="mt-6 w-full">${erroBox(msg)}</div>
-      <div class="mt-2"></div>
-      <form id="f-entrar" class="w-full space-y-3 text-left">
-        <input name="email" type="email" placeholder="E-mail" class="campo" required>
-        <input name="senha" type="password" placeholder="Senha" class="campo" required>
-        <button class="btn-line">Entrar com e-mail</button>
-      </form>
-      <button data-act="esqueci" class="text-gray-500 text-xs font-black uppercase mt-3">Esqueci a senha</button>
-      <button data-act="trocar-perfil" class="text-gray-500 text-[10px] font-black uppercase mt-2">Sou promotor? Trocar perfil</button>
-      <button data-act="ir-criar" class="text-amber-500 text-xs font-black uppercase mt-6">Criar conta da agência</button>
+    <section class="min-h-[85vh] flex flex-col justify-center" style="padding-top:8px">
+      <div class="flex items-center">
+        <div style="width:126px;display:flex;justify-content:center;flex-shrink:0">
+          <img src="logo.png" alt="" style="width:116px;height:116px;object-fit:contain">
+        </div>
+        <div class="text-left" style="min-width:0">
+          <div class="text-[9px] font-semibold text-gray-500 uppercase" style="letter-spacing:.32em">Agência</div>
+          <div class="text-2xl font-semibold text-gray-100 leading-tight mt-1">Promotores</div>
+          <div class="text-[11px] text-gray-400 mt-2 leading-snug">Visão executiva da sua equipe</div>
+        </div>
+      </div>
+      <div class="w-full mt-8" style="background:#14171c;border:1px solid #2a2f37;border-left:3px solid #f97316;border-radius:6px;padding:20px 16px">
+        ${erroBox(msg)}
+        <form id="f-entrar" class="w-full space-y-3 text-left">
+          <input name="email" type="email" placeholder="E-mail" class="campo" required>
+          <input name="senha" type="password" placeholder="Senha" class="campo" required>
+          <button class="btn-line">Entrar com e-mail</button>
+        </form>
+      </div>
+      <p class="text-center text-[11px] text-gray-500 mt-4">Design e criação: <a href="#" class="font-semibold" style="color:#f97316;text-decoration:none">Melo Staff</a></p>
+      <button data-act="esqueci" class="text-gray-500 text-xs font-black uppercase mt-6 text-center">Esqueci a senha</button>
+      <button data-act="trocar-perfil" class="text-gray-500 text-[10px] font-black uppercase mt-2 text-center">Sou promotor? Trocar perfil</button>
+      <button data-act="ir-criar" class="text-amber-500 text-xs font-black uppercase mt-6 text-center">Criar conta da agência</button>
     </section>`);
   ligarForm('f-entrar', async (e) => {
     e.preventDefault();
