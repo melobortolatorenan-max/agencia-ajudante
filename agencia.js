@@ -271,6 +271,7 @@ function telaEntrar(msg = '') {
   $('#topo').classList.add('hidden');
   const nav = $('#rodape-nav'); if (nav) { nav.classList.add('hidden'); document.body.classList.remove('com-rodape'); }
   tela(`
+    <a href="https://promotor-ajudante.vercel.app/apresentacao.html?app=agencia" aria-label="Conheça o app" title="Conheça o app" style="position:fixed;top:44px;left:18px;z-index:160;width:24px;height:24px;border-radius:9999px;border:1px solid rgba(245,158,11,0.45);color:rgba(245,158,11,0.85);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;text-decoration:none;line-height:1">i</a>
     <section class="min-h-[85vh] flex flex-col justify-center" style="padding-top:8px">
       <div class="flex items-center">
         <div style="width:126px;display:flex;justify-content:center;flex-shrink:0">
