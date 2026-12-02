@@ -1277,7 +1277,7 @@ const FAIXAS_PLANO = [
 ];
 let planoQtd = 1;
 // Cobrança só liga quando o servidor contar os promotores vinculados direto do banco.
-const COBRANCA_ATIVA = false;
+const COBRANCA_ATIVA = true;
 const PAGAMENTO_URL = 'https://promotor-ajudante.vercel.app/api/criar-cobranca';
 const brl = (v) => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function faixaPlano(n) { return FAIXAS_PLANO.find((f) => n <= f.ate) || FAIXAS_PLANO[0]; }
