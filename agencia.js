@@ -199,7 +199,7 @@ const confirmarTema = (msg) => caixa(msg, { confirmar: true });
 // Tamanho do texto (normal ou grande), guardado neste aparelho
 const aplicarTamanhoTexto = () => { document.documentElement.style.fontSize = localStorage.getItem('agencia_texto_grande') === '1' ? '19px' : ''; };
 aplicarTamanhoTexto();
-const VERSAO_AGENCIA = 'v1';
+const VERSAO_AGENCIA = 'v2';
 document.documentElement.classList.toggle('contraste', localStorage.getItem('agencia_contraste') === '1');
 document.body.classList.toggle('compacta', localStorage.getItem('agencia_compacta') === '1');
 
@@ -1224,7 +1224,7 @@ function telaConfig(sub) {
   if (configSub === 'conta') corpo = `${voltar}${titulo('Minha conta')}
     <div class="card p-4 mb-3"><div class="text-[9px] text-gray-500 font-black uppercase mb-1">Agência</div><div class="text-white font-black italic uppercase text-sm truncate">${esc((perfil && perfil.nome) || 'Sem nome')}</div><div class="text-gray-400 text-xs truncate">${esc(email || '')}</div></div>
     <form id="f-nome-exibido" class="card p-4 mb-3 space-y-2"><div class="text-[9px] text-gray-500 font-black uppercase">Nome exibido no app</div><input name="nome" class="campo" maxlength="40" value="${esc((perfil && (perfil.nomeExibido || perfil.nome)) || '')}"><button class="btn-line">Salvar nome</button></form>
-    ${item('plano', 'Plano de assinatura', 'Em breve')}
+    ${item('plano', 'Plano de assinatura', 'Valores, faixas e desconto no Pix ou débito')}
     ${item('redefinir-senha', 'Redefinir senha', 'Receba um link no e-mail para trocar a senha')}
     <button data-act="excluir-conta" class="w-full py-4 rounded-xl border border-red-900/50 text-[10px] font-black uppercase text-red-500 mt-4">Excluir minha conta</button>`;
   else if (configSub === 'equipe') corpo = `${voltar}${titulo('Equipe')}
@@ -1265,6 +1265,60 @@ function telaConfig(sub) {
   tela(corpo);
   ligarForm('f-agenda', salvarAgenda);
   ligarForm('f-nome-exibido', salvarNomeExibido);
+}
+
+// ---------- Plano de assinatura (valores de referência; cobrança ainda não ligada) ----------
+const PLANO_AGENCIA = { mensal: 59.90, anual: 629 };
+const PLANO_PROMOTOR = { mensal: 49.90, anual: 500 };
+const FAIXAS_PLANO = [
+  { ate: 5, nome: '1 a 5 promotores', desc: 0.10, ref: 1 },
+  { ate: 10, nome: '6 a 10 promotores', desc: 0.15, ref: 6 },
+  { ate: Infinity, nome: 'Acima de 11 promotores', desc: 0.20, ref: 11 },
+];
+let planoQtd = 1;
+const brl = (v) => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function faixaPlano(n) { return FAIXAS_PLANO.find((f) => n <= f.ate) || FAIXAS_PLANO[0]; }
+function calcPlano(n) {
+  const q = Math.max(1, n);
+  const mensal = PLANO_AGENCIA.mensal + PLANO_PROMOTOR.mensal * q;
+  const anual = PLANO_AGENCIA.anual + PLANO_PROMOTOR.anual * q;
+  const faixa = faixaPlano(q);
+  return { mensal, anual, faixa, pix: anual * (1 - faixa.desc) };
+}
+function telaPlanos() {
+  $('#topo').classList.remove('hidden');
+  $('#titulo').textContent = 'Plano de assinatura';
+  const r = calcPlano(planoQtd);
+  const linhasFaixas = FAIXAS_PLANO.map((f) => {
+    const c = calcPlano(f.ref);
+    return `<div class="py-3 border-b border-gray-800"><div class="flex justify-between text-sm"><span class="text-gray-200">${f.nome}</span><b class="text-amber-500">${Math.round(f.desc * 100)}%</b></div><div class="text-[11px] text-gray-400 mt-1">Mensal ${brl(c.mensal)} · Anual Pix ou débito ${brl(c.pix)}</div></div>`;
+  }).join('');
+  tela(`
+    <button data-act="config-sub" data-sub="conta" class="text-amber-500 text-[11px] font-black uppercase mb-3">← Minha conta</button>
+    <h2 class="text-amber-500 font-black italic uppercase text-lg mb-3">Plano de assinatura</h2>
+    <p class="text-gray-400 text-[12px] mb-4">Sua agência paga o plano da agência e mais um plano por promotor da equipe.</p>
+    <div class="card p-4 mb-3">
+      <div class="text-[9px] text-gray-500 font-black uppercase mb-2">Simular com quantos promotores?</div>
+      <div class="flex items-center justify-between">
+        <button data-act="plano-menos" class="btn-line" style="width:56px">−</button>
+        <div class="text-white font-black text-3xl">${planoQtd}</div>
+        <button data-act="plano-mais" class="btn-line" style="width:56px">+</button>
+      </div>
+      <div class="text-[11px] text-gray-400 mt-3">Faixa: <b class="text-amber-500">${r.faixa.nome}</b> · desconto no Pix ou débito: <b class="text-amber-500">${Math.round(r.faixa.desc * 100)}%</b></div>
+    </div>
+    <div class="card p-4 mb-3 space-y-3">
+      <div class="flex justify-between text-sm"><span class="text-gray-400">Mensal (cartão)</span><b class="text-white">${brl(r.mensal)}</b></div>
+      <div class="flex justify-between text-sm"><span class="text-gray-400">Anual (cartão)</span><b class="text-white">${brl(r.anual)}</b></div>
+      <div class="flex justify-between text-sm"><span class="text-amber-500 font-bold">Anual no Pix ou débito</span><b class="text-amber-500">${brl(r.pix)}</b></div>
+    </div>
+    <div class="card p-4 mb-3">
+      <div class="text-[9px] text-gray-500 font-black uppercase mb-1">Faixas de promotores</div>
+      ${linhasFaixas}
+    </div>
+    <p class="text-[11px] text-gray-500 mb-2">Mensal: soma das mensalidades (agência + promotores), no cartão de crédito com renovação automática.</p>
+    <p class="text-[11px] text-gray-500 mb-4">Anual: soma dos anuais. No Pix ou débito, tem o desconto da faixa.</p>
+    <p class="text-[11px] text-amber-500/80 mb-4">A cobrança ainda não está ligada neste app. Os valores são de referência.</p>
+    <button data-act="config-sub" data-sub="conta" class="btn-line w-full">Voltar</button>`);
 }
 
 function telaEquipeHoje() {
@@ -1524,7 +1578,9 @@ document.addEventListener('click', async (e) => {
   else if (act === 'redefinir-senha') resetSenha(email);
   else if (act === 'esqueci') esqueciSenha();
   else if (act === 'trocar-perfil') mostrarEscolhaPerfil();
-  else if (act === 'plano') alert('Plano de assinatura: em breve.');
+  else if (act === 'plano') telaPlanos();
+  else if (act === 'plano-mais') { planoQtd = Math.min(200, planoQtd + 1); telaPlanos(); }
+  else if (act === 'plano-menos') { planoQtd = Math.max(1, planoQtd - 1); telaPlanos(); }
   else if (act === 'contraste-alternar') { const on = localStorage.getItem('agencia_contraste') !== '1'; localStorage.setItem('agencia_contraste', on ? '1' : '0'); document.documentElement.classList.toggle('contraste', on); telaConfig(); }
   else if (act === 'compacta-alternar') { const on = localStorage.getItem('agencia_compacta') !== '1'; localStorage.setItem('agencia_compacta', on ? '1' : '0'); document.body.classList.toggle('compacta', on); telaConfig(); }
   else if (act === 'instalar') alert('No Chrome do celular, toque nos três pontos e em "Adicionar à tela inicial".');
