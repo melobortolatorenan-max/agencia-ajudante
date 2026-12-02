@@ -437,6 +437,12 @@ async function handleUser(u) {
   perfil = snap.exists() ? snap.data() : null;
 
   if (!perfil) return telaComplemento();
+  if (new URLSearchParams(location.search).get('assinar') === '1') {
+    history.replaceState(null, '', location.pathname);
+    const v0 = await getDocs(collection(db, 'vinculos', email, 'promotores'));
+    promotores = v0.docs.map(d => ({ uid: d.id, ...d.data() }));
+    return telaPlanos();
+  }
   await carregarConvites();
   const vinc = await getDocs(collection(db, 'vinculos', email, 'promotores'));
   promotores = vinc.docs.map(d => ({ uid: d.id, ...d.data() }));
@@ -1267,19 +1273,20 @@ function telaConfig(sub) {
   ligarForm('f-nome-exibido', salvarNomeExibido);
 }
 
-// ---------- Plano de assinatura (valores de referência; cobrança ainda não ligada) ----------
+// ---------- Plano de assinatura (cobrança real: anual Pix/débito ou mensal no cartão) ----------
 const PLANO_AGENCIA = { mensal: 59.90, anual: 629 };
 const PLANO_PROMOTOR = { mensal: 49.90, anual: 500 };
 const FAIXAS_PLANO = [
-  { ate: 5, nome: '1 a 5 promotores', desc: 0.10, ref: 1 },
-  { ate: 10, nome: '6 a 10 promotores', desc: 0.15, ref: 6 },
-  { ate: Infinity, nome: 'Acima de 11 promotores', desc: 0.20, ref: 11 },
+  { ate: 5, nome: '1 a 5 promotores', desc: 0.10 },
+  { ate: 10, nome: '6 a 10 promotores', desc: 0.15 },
+  { ate: Infinity, nome: 'Acima de 11 promotores', desc: 0.20 },
 ];
-let planoQtd = 1;
-// Cobrança só liga quando o servidor contar os promotores vinculados direto do banco.
 const COBRANCA_ATIVA = true;
 const PAGAMENTO_URL = 'https://promotor-ajudante.vercel.app/api/criar-cobranca';
+let planoTipo = 'anual';                       // 'anual' (Pix ou débito) ou 'mensal' (cartão)
+let planoLista = [{ nome: '', email: '' }];    // promotores informados pela agência
 const brl = (v) => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || '').trim());
 function faixaPlano(n) { return FAIXAS_PLANO.find((f) => n <= f.ate) || FAIXAS_PLANO[0]; }
 function calcPlano(n) {
   const q = Math.max(1, n);
@@ -1288,64 +1295,100 @@ function calcPlano(n) {
   const faixa = faixaPlano(q);
   return { mensal, anual, faixa, pix: anual * (1 - faixa.desc) };
 }
+function promotoresValidos() {
+  const vistos = new Set();
+  return planoLista.filter((p) => {
+    const e = p.email.trim().toLowerCase();
+    if (!emailOk(e) || vistos.has(e) || e === (email || '').toLowerCase()) return false;
+    vistos.add(e);
+    return true;
+  });
+}
+function telaPlanos() {
+  $('#topo').classList.remove('hidden');
+  $('#titulo').textContent = 'Plano de assinatura';
+  const validos = promotoresValidos();
+  const n = Math.max(1, validos.length);
+  const r = calcPlano(n);
+  const valorAtual = planoTipo === 'mensal' ? r.mensal : r.pix;
+  const linhas = planoLista.map((p, i) => `
+    <div class="card p-3 mb-2">
+      <div class="flex items-center justify-between mb-2"><span class="text-[10px] text-gray-500 font-black uppercase">Promotor ${i + 1}</span>
+        ${planoLista.length > 1 ? `<button data-plano-rem="${i}" class="text-red-500 text-[11px] font-black uppercase">Remover</button>` : ''}</div>
+      <input data-plano-campo="nome" data-i="${i}" class="campo mb-2" placeholder="Nome do promotor" value="${p.nome.replace(/"/g, '&quot;')}">
+      <input data-plano-campo="email" data-i="${i}" class="campo" type="email" placeholder="E-mail do promotor" value="${p.email.replace(/"/g, '&quot;')}">
+    </div>`).join('');
+  const faixasLista = FAIXAS_PLANO.map((f) => {
+    const c = calcPlano(f.ref || (f.ate === 5 ? 1 : f.ate === 10 ? 6 : 11));
+    return `<div class="py-2 border-b border-gray-800 text-[12px]"><div class="flex justify-between"><span class="text-gray-200">${f.nome}</span><b class="text-amber-500">${Math.round(f.desc * 100)}%</b></div><div class="text-[11px] text-gray-400 mt-1">Mensal ${brl(c.mensal)} · Anual Pix ou débito ${brl(c.pix)}</div></div>`;
+  }).join('');
+  tela(`
+    <button data-act="config-sub" data-sub="conta" class="text-amber-500 text-[11px] font-black uppercase mb-3">← Minha conta</button>
+    <h2 class="text-amber-500 font-black italic uppercase text-lg mb-2">Plano de assinatura</h2>
+    <p class="text-gray-400 text-[12px] mb-4">Informe os promotores da equipe. Quem já tem conta recebe o convite. Quem não tem recebe a conta criada.</p>
+
+    <div class="card p-3 mb-3 grid grid-cols-2 gap-2">
+      <button data-plano-tipo="anual" class="${planoTipo === 'anual' ? 'btn' : 'btn-line'} text-[12px]">Anual · Pix ou débito</button>
+      <button data-plano-tipo="mensal" class="${planoTipo === 'mensal' ? 'btn' : 'btn-line'} text-[12px]">Mensal · cartão</button>
+    </div>
+
+    <div class="mb-3">${linhas}</div>
+    <button data-plano-add class="btn-line w-full mb-4">+ Adicionar promotor</button>
+
+    <div class="card p-4 mb-3 space-y-2">
+      <div class="flex justify-between text-sm"><span class="text-gray-400">Promotores com e-mail válido</span><b class="text-white">${validos.length}</b></div>
+      <div class="flex justify-between text-sm"><span class="text-gray-400">Faixa</span><b class="text-amber-500">${r.faixa.nome}</b></div>
+      <div class="flex justify-between text-sm"><span class="text-gray-400">${planoTipo === 'mensal' ? 'Valor mensal (cartão)' : 'Valor anual (Pix ou débito, ' + Math.round(r.faixa.desc * 100) + '% off)'}</span><b class="text-amber-500">${brl(valorAtual)}</b></div>
+      ${planoTipo === 'mensal' ? '' : `<div class="flex justify-between text-[11px]"><span class="text-gray-500">Anual sem desconto</span><span class="text-gray-400">${brl(r.anual)}</span></div>`}
+    </div>
+
+    <button data-act="plano-pagar" class="btn w-full mb-2">${planoTipo === 'mensal' ? 'Assinar no cartão (mensal)' : 'Pagar anual no Pix ou débito'}</button>
+    <p id="plano-msg" class="text-[12px] text-gray-400 mb-4"></p>
+
+    <div class="card p-4 mb-3">
+      <div class="text-[9px] text-gray-500 font-black uppercase mb-1">Faixas de promotores</div>
+      ${faixasLista}
+    </div>
+    <p class="text-[11px] text-gray-500 mb-2">Mensal: soma das mensalidades (agência + promotores), no cartão de crédito com renovação automática.</p>
+    <p class="text-[11px] text-gray-500 mb-4">Anual: soma dos anuais. No Pix ou débito, tem o desconto da faixa.</p>
+    <a href="https://promotor-ajudante.vercel.app/apresentacao.html?app=agencia" class="block text-center text-[12px] font-bold text-amber-500 mb-4">Quer saber mais sobre o app? <span class="underline">Saiba mais sobre o app</span></a>
+    <button data-act="config-sub" data-sub="conta" class="btn-line w-full">Voltar</button>`);
+
+  // ligações feitas depois de desenhar a tela (sem perder o foco ao digitar)
+  document.querySelectorAll('[data-plano-campo]').forEach((el) => el.addEventListener('input', (ev) => {
+    planoLista[Number(el.dataset.i)][el.dataset.planoCampo] = ev.target.value;
+  }));
+  document.querySelectorAll('[data-plano-tipo]').forEach((el) => el.addEventListener('click', () => { planoTipo = el.dataset.planoTipo; telaPlanos(); }));
+  document.querySelectorAll('[data-plano-rem]').forEach((el) => el.addEventListener('click', () => { planoLista.splice(Number(el.dataset.planoRem), 1); telaPlanos(); }));
+  const add = document.querySelector('[data-plano-add]');
+  if (add) add.addEventListener('click', () => { planoLista.push({ nome: '', email: '' }); telaPlanos(); });
+}
 async function pagarPlano() {
   const msg = document.getElementById('plano-msg');
+  const set = (t) => { if (msg) msg.textContent = t; };
   const u = auth.currentUser;
-  if (!u) { if (msg) msg.textContent = 'Entre na sua conta para pagar.'; return; }
-  if (msg) msg.textContent = 'Abrindo o pagamento...';
+  if (!u) return set('Entre na sua conta para pagar.');
+  const validos = promotoresValidos();
+  if (!validos.length) return set('Informe pelo menos um promotor com e-mail válido.');
+  if (validos.some((p) => !p.nome.trim())) return set('Preencha o nome de todos os promotores.');
+  set('Abrindo o pagamento...');
   try {
     const token = await u.getIdToken();
     const r = await fetch(PAGAMENTO_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      body: JSON.stringify({ tipo: 'agencia', qtd: planoQtd }),
+      body: JSON.stringify({
+        plano: planoTipo,
+        promotores: validos.map((p) => ({ nome: p.nome.trim(), email: p.email.trim().toLowerCase() })),
+      }),
     });
-    const j = await r.json();
-    if (!r.ok || !j.url) throw new Error(j.erro || 'falha');
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.url) throw new Error(j.erro || ('http-' + r.status));
     window.location.href = j.url;
   } catch (e) {
-    if (msg) msg.textContent = 'Não foi possível abrir o pagamento. Tente de novo.';
+    set('Não foi possível abrir o pagamento (' + e.message + '). Tente de novo.');
   }
 }
-function telaPlanos() {
-  $('#topo').classList.remove('hidden');
-  $('#titulo').textContent = 'Plano de assinatura';
-  const r = calcPlano(planoQtd);
-  const linhasFaixas = FAIXAS_PLANO.map((f) => {
-    const c = calcPlano(f.ref);
-    return `<div class="py-3 border-b border-gray-800"><div class="flex justify-between text-sm"><span class="text-gray-200">${f.nome}</span><b class="text-amber-500">${Math.round(f.desc * 100)}%</b></div><div class="text-[11px] text-gray-400 mt-1">Mensal ${brl(c.mensal)} · Anual Pix ou débito ${brl(c.pix)}</div></div>`;
-  }).join('');
-  tela(`
-    <button data-act="config-sub" data-sub="conta" class="text-amber-500 text-[11px] font-black uppercase mb-3">← Minha conta</button>
-    <h2 class="text-amber-500 font-black italic uppercase text-lg mb-3">Plano de assinatura</h2>
-    <p class="text-gray-400 text-[12px] mb-4">Sua agência paga o plano da agência e mais um plano por promotor da equipe.</p>
-    <div class="card p-4 mb-3">
-      <div class="text-[9px] text-gray-500 font-black uppercase mb-2">Simular com quantos promotores?</div>
-      <div class="flex items-center justify-between">
-        <button data-act="plano-menos" class="btn-line" style="width:56px">−</button>
-        <div class="text-white font-black text-3xl">${planoQtd}</div>
-        <button data-act="plano-mais" class="btn-line" style="width:56px">+</button>
-      </div>
-      <div class="text-[11px] text-gray-400 mt-3">Faixa: <b class="text-amber-500">${r.faixa.nome}</b> · desconto no Pix ou débito: <b class="text-amber-500">${Math.round(r.faixa.desc * 100)}%</b></div>
-    </div>
-    <div class="card p-4 mb-3 space-y-3">
-      <div class="flex justify-between text-sm"><span class="text-gray-400">Mensal (cartão)</span><b class="text-white">${brl(r.mensal)}</b></div>
-      <div class="flex justify-between text-sm"><span class="text-gray-400">Anual (cartão)</span><b class="text-white">${brl(r.anual)}</b></div>
-      <div class="flex justify-between text-sm"><span class="text-amber-500 font-bold">Anual no Pix ou débito</span><b class="text-amber-500">${brl(r.pix)}</b></div>
-    </div>
-    <div class="card p-4 mb-3">
-      <div class="text-[9px] text-gray-500 font-black uppercase mb-1">Faixas de promotores</div>
-      ${linhasFaixas}
-    </div>
-    <p class="text-[11px] text-gray-500 mb-2">Mensal: soma das mensalidades (agência + promotores), no cartão de crédito com renovação automática.</p>
-    <p class="text-[11px] text-gray-500 mb-4">Anual: soma dos anuais. No Pix ou débito, tem o desconto da faixa.</p>
-    ${COBRANCA_ATIVA
-      ? `<button data-act="plano-pagar" class="btn w-full mb-3">Pagar anual no Pix ou débito</button><p id="plano-msg" class="text-[12px] text-gray-400 mb-4"></p>`
-      : `<p class="text-[11px] text-amber-500/80 mb-4">A cobrança ainda não está ligada neste app. Os valores são de referência.</p>`}
-    <a href="https://promotor-ajudante.vercel.app/apresentacao.html?app=agencia" class="block text-center text-[12px] font-bold text-amber-500 mb-4">Quer saber mais sobre o app? <span class="underline">Saiba mais sobre o app</span></a>
-    <button data-act="config-sub" data-sub="conta" class="btn-line w-full">Voltar</button>`);
-}
-
 function telaEquipeHoje() {
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Equipe hoje';
@@ -1605,8 +1648,6 @@ document.addEventListener('click', async (e) => {
   else if (act === 'trocar-perfil') mostrarEscolhaPerfil();
   else if (act === 'plano') telaPlanos();
   else if (act === 'plano-pagar') pagarPlano();
-  else if (act === 'plano-mais') { planoQtd = Math.min(200, planoQtd + 1); telaPlanos(); }
-  else if (act === 'plano-menos') { planoQtd = Math.max(1, planoQtd - 1); telaPlanos(); }
   else if (act === 'contraste-alternar') { const on = localStorage.getItem('agencia_contraste') !== '1'; localStorage.setItem('agencia_contraste', on ? '1' : '0'); document.documentElement.classList.toggle('contraste', on); telaConfig(); }
   else if (act === 'compacta-alternar') { const on = localStorage.getItem('agencia_compacta') !== '1'; localStorage.setItem('agencia_compacta', on ? '1' : '0'); document.body.classList.toggle('compacta', on); telaConfig(); }
   else if (act === 'instalar') alert('No Chrome do celular, toque nos três pontos e em "Adicionar à tela inicial".');
