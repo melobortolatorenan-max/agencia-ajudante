@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getAuth, onAuthStateChanged, signInWithRedirect, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, deleteUser, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, getDocs, setDoc, updateDoc, onSnapshot, query, where, arrayUnion } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, getDocs, setDoc, updateDoc, onSnapshot, query, where, arrayUnion, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getMessaging, getToken, isSupported, onMessage } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging.js";
 
@@ -437,6 +437,14 @@ async function handleUser(u) {
   perfil = snap.exists() ? snap.data() : null;
 
   if (!perfil) return telaComplemento();
+  // teste de 60 dias começa na primeira entrada (contas antigas: começa agora)
+  if (!perfil.inicioTeste) {
+    await updateDoc(doc(db, 'agencias', u.uid), { inicioTeste: serverTimestamp() }).catch(() => {});
+    perfil.inicioTeste = { toMillis: () => Date.now() };
+  }
+  const assinSnap = await getDoc(doc(db, 'assinaturas', u.uid)).catch(() => null);
+  const assin = assinSnap && assinSnap.exists() ? assinSnap.data() : null;
+  if (!temAcessoAgencia(perfil, assin)) return telaBloqueio();
   if (new URLSearchParams(location.search).get('assinar') === '1') {
     history.replaceState(null, '', location.pathname);
     const v0 = await getDocs(collection(db, 'vinculos', email, 'promotores'));
@@ -1304,7 +1312,17 @@ function promotoresValidos() {
     return true;
   });
 }
-function telaPlanos() {
+const TESTE_DIAS = 60;
+function temAcessoAgencia(perfil, assin) {
+  const agora = Date.now();
+  const paga = !!(assin && assin.validaAte && assin.validaAte.toMillis() > agora);
+  const ini = perfil.inicioTeste && perfil.inicioTeste.toMillis ? perfil.inicioTeste.toMillis() : null;
+  const emTeste = ini !== null && agora < ini + TESTE_DIAS * 86400000;
+  return paga || emTeste;
+}
+function telaBloqueio() { telaPlanos({ bloqueio: true }); }
+function telaPlanos(opts = {}) {
+  const bloqueio = !!opts.bloqueio;
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Plano de assinatura';
   const validos = promotoresValidos();
@@ -1323,7 +1341,9 @@ function telaPlanos() {
     return `<div class="py-2 border-b border-gray-800 text-[12px]"><div class="flex justify-between"><span class="text-gray-200">${f.nome}</span><b class="text-amber-500">${Math.round(f.desc * 100)}%</b></div><div class="text-[11px] text-gray-400 mt-1">Mensal ${brl(c.mensal)} · Anual Pix ou débito ${brl(c.pix)}</div></div>`;
   }).join('');
   tela(`
-    <button data-act="config-sub" data-sub="conta" class="text-amber-500 text-[11px] font-black uppercase mb-3">← Minha conta</button>
+    ${bloqueio
+      ? `<div class="text-center mb-4 mt-2"><div class="text-lg font-black text-white">Realize seu pagamento para continuar</div><div class="text-[12px] text-gray-400 mt-2">Seu período de teste de 60 dias terminou. Escolha um plano para voltar a usar o app.</div></div>`
+      : `<button data-act="config-sub" data-sub="conta" class="text-amber-500 text-[11px] font-black uppercase mb-3">← Minha conta</button>`}
     <h2 class="text-amber-500 font-black italic uppercase text-lg mb-2">Plano de assinatura</h2>
     <p class="text-gray-400 text-[12px] mb-4">Informe os promotores da equipe. Quem já tem conta recebe o convite. Quem não tem recebe a conta criada.</p>
 
@@ -1352,7 +1372,9 @@ function telaPlanos() {
     <p class="text-[11px] text-gray-500 mb-2">Mensal: soma das mensalidades (agência + promotores), no cartão de crédito com renovação automática.</p>
     <p class="text-[11px] text-gray-500 mb-4">Anual: soma dos anuais. No Pix ou débito, tem o desconto da faixa.</p>
     <a href="https://promotor-ajudante.vercel.app/apresentacao.html?app=agencia" class="block text-center text-[12px] font-bold text-amber-500 mb-4">Quer saber mais sobre o app? <span class="underline">Saiba mais sobre o app</span></a>
-    <button data-act="config-sub" data-sub="conta" class="btn-line w-full">Voltar</button>`);
+    ${bloqueio
+      ? `<button data-act="sair" class="w-full py-4 rounded-xl border border-red-900/50 text-[10px] font-black uppercase text-red-500 mt-2">Sair da conta</button>`
+      : `<button data-act="config-sub" data-sub="conta" class="btn-line w-full">Voltar</button>`}`);
 
   // ligações feitas depois de desenhar a tela (sem perder o foco ao digitar)
   document.querySelectorAll('[data-plano-campo]').forEach((el) => el.addEventListener('input', (ev) => {
