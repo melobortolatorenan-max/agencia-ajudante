@@ -226,7 +226,18 @@ let painelFiltros = false;
 let periodoRel = 7;
 let ordemPromotores = 'nome';
 
-const tela = (html) => { $('#corpo').innerHTML = html; if (window.lucide) lucide.createIcons(); };
+// marca na barra inferior a seção que está aberta (Promotores, Equipe ou Pedidos)
+function marcarRodape() {
+  const titulo = ($('#titulo')?.textContent || '').toLowerCase();
+  document.querySelectorAll('#rodape-nav button').forEach((b) => {
+    const ativo = (b.dataset.act === 'equipe-hoje' && titulo.includes('equipe'))
+      || (b.dataset.act === 'solicitacoes' && titulo.includes('pedidos'))
+      || (b.dataset.act === 'voltar' && !titulo.includes('equipe') && !titulo.includes('pedidos'));
+    b.classList.toggle('text-amber-500', ativo);
+    b.classList.toggle('text-gray-300', !ativo);
+  });
+}
+const tela = (html) => { $('#corpo').innerHTML = html; if (window.lucide) lucide.createIcons(); marcarRodape(); };
 const erroBox = (msg) => msg ? `<p class="text-red-400 text-sm mb-3">${esc(msg)}</p>` : '';
 const ligarForm = (id, fn) => { const f = document.getElementById(id); if (f) f.addEventListener('submit', fn); };
 const msgErro = (e) => {
@@ -291,7 +302,7 @@ function telaEntrar(msg = '') {
           <div class="flex gap-2 mt-3"><a href="https://promotor-ajudante.vercel.app/apresentacao.html?app=agencia" class="flex-1 text-center py-3 px-3 rounded-xl border-[1.5px] border-amber-500 text-amber-500 font-black text-[11px] uppercase tracking-wide leading-tight">Saiba mais sobre o app</a><a href="https://promotor-ajudante.vercel.app/planos-agencia.html" class="flex-1 text-center py-3 px-3 rounded-xl border-[1.5px] border-amber-500 text-amber-500 font-black text-[11px] uppercase tracking-wide leading-tight">Planos</a></div>
         </form>
       </div>
-      <p class="text-center text-[11px] text-gray-500 mt-4">Design e criação: <a href="#" class="font-semibold" style="color:#f97316;text-decoration:none">Melo Staff</a></p>
+      <p class="text-center text-[11px] text-gray-500 mt-4">Design e criação: <a href="https://www.instagram.com/melo.staff/" target="_blank" rel="noopener" class="font-semibold" style="color:#f97316;text-decoration:none">Melo Staff</a></p>
       <button data-act="esqueci" class="text-gray-500 text-xs font-black uppercase mt-6 text-center">Esqueci a senha</button>
       <button data-act="trocar-perfil" class="text-gray-500 text-[10px] font-black uppercase mt-2 text-center">Sou promotor? Trocar perfil</button>
       <button data-act="ir-criar" class="text-amber-500 text-xs font-black uppercase mt-6 text-center">Criar conta da agência</button>
