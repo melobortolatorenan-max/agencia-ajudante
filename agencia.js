@@ -1264,8 +1264,6 @@ function telaConfig(sub) {
     ${item('contraste-alternar', 'Alto contraste', contraste ? 'Ligado (toque para desligar)' : 'Desligado (toque para ligar)')}
     ${item('compacta-alternar', 'Lista compacta', compacta ? 'Ligada (toque para desligar)' : 'Desligada (toque para ligar)')}
     ${item('ativar-notif', 'Notificações no celular', 'Receber aviso quando um promotor pedir aprovação')}
-    ${item('faq', 'Perguntas frequentes', 'Dúvidas comuns sobre convites, marcas e solicitações')}
-    ${item('novidades', 'Novidades', 'Veja as últimas atualizações do app')}
     ${item('instalar', 'Aplicativo', 'Como instalar na tela inicial do celular')}
     <a href="mailto:melobortolato.renan@gmail.com?subject=Agência%20-%20Promotor%20Ajudante" class="card p-4 mb-3 block"><div class="text-white font-black italic uppercase text-sm">Central de atendimento</div><div class="text-gray-500 text-[11px] mt-1">Fale com a Melo Staff por e-mail</div></a>
     ${item('termos', 'Termos de uso', 'Regras de uso do aplicativo')}
@@ -1646,8 +1644,6 @@ document.addEventListener('click', async (e) => {
   else if (act === 'fixar') alternarFixado(b.dataset.uid);
   else if (act === 'sol-aprovar-todas') aprovarTodas();
   else if (act === 'periodo-rel') { periodoRel = Number(b.dataset.d); abrirRelatorio(atual); }
-  else if (act === 'faq') aviso('<b>Perguntas frequentes</b><br>• Como convido um promotor? Em Configurações, Convites enviados, toque em Convidar.<br>• O que são marcas? São as marcas que você representa. Cada promotor escolhe as dele.<br>• O que é uma solicitação? É um pedido do promotor, como sem visita ou adiar. Você aprova ou recusa.<br>• O convite expira? Sim, depois de 15 dias. Você pode reenviar.', { titulo: 'Ajuda' });
-  else if (act === 'novidades') aviso('<b>Novidades</b><br>• Solicitações com notificação no celular.<br>• Relatórios para baixar, com agenda de liberação.<br>• Rodapé com atalhos e busca mais rápida.<br>• Equipe hoje com ícones e ranking.', { titulo: 'Novidades' });
   else if (act === 'rota') abrirRota(uid);
   else if (act === 'renomear') renomear(uid);
   else if (act === 'planilha') baixarPlanilha(uid);
@@ -1673,7 +1669,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'contraste-alternar') { const on = localStorage.getItem('agencia_contraste') !== '1'; localStorage.setItem('agencia_contraste', on ? '1' : '0'); document.documentElement.classList.toggle('contraste', on); telaConfig(); }
   else if (act === 'compacta-alternar') { const on = localStorage.getItem('agencia_compacta') !== '1'; localStorage.setItem('agencia_compacta', on ? '1' : '0'); document.body.classList.toggle('compacta', on); telaConfig(); }
   else if (act === 'instalar') alert('No Chrome do celular, toque nos três pontos e em "Adicionar à tela inicial".');
-  else if (act === 'termos') window.open('https://promotor-ajudante.vercel.app/termos-de-uso.html', '_blank');
+  else if (act === 'termos') window.open('termos.html', '_blank');
   else if (act === 'privacidade') window.open('https://promotor-ajudante.vercel.app/politica-de-privacidade.html', '_blank');
   else if (act === 'excluir-conta') excluirConta();
   else if (act === 'compartilhar-resumo') compartilharResumo();
