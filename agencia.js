@@ -288,7 +288,7 @@ function telaEntrar(msg = '') {
           <input name="email" type="email" placeholder="E-mail" class="campo" required>
           <input name="senha" type="password" placeholder="Senha" class="campo" required>
           <button class="btn-line">Entrar com e-mail</button>
-          <div class="flex gap-2 mt-3"><a href="https://promotor-ajudante.vercel.app/apresentacao.html?app=agencia" class="flex-1 text-center py-2.5 rounded-xl border-[1.5px] border-amber-500 text-amber-500 font-black text-[11px] uppercase tracking-wide whitespace-nowrap">Saiba mais sobre o app</a><a href="https://promotor-ajudante.vercel.app/planos-agencia.html" class="flex-1 text-center py-2.5 rounded-xl border-[1.5px] border-amber-500 text-amber-500 font-black text-[11px] uppercase tracking-wide whitespace-nowrap">Planos</a></div>
+          <div class="flex gap-2 mt-3"><a href="https://promotor-ajudante.vercel.app/apresentacao.html?app=agencia" class="flex-1 text-center py-3 px-3 rounded-xl border-[1.5px] border-amber-500 text-amber-500 font-black text-[11px] uppercase tracking-wide leading-tight">Saiba mais sobre o app</a><a href="https://promotor-ajudante.vercel.app/planos-agencia.html" class="flex-1 text-center py-3 px-3 rounded-xl border-[1.5px] border-amber-500 text-amber-500 font-black text-[11px] uppercase tracking-wide leading-tight">Planos</a></div>
         </form>
       </div>
       <p class="text-center text-[11px] text-gray-500 mt-4">Design e criação: <a href="#" class="font-semibold" style="color:#f97316;text-decoration:none">Melo Staff</a></p>
@@ -446,6 +446,8 @@ async function handleUser(u) {
   const assin = assinSnap && assinSnap.exists() ? assinSnap.data() : null;
   if (!temAcessoAgencia(perfil, assin)) return telaBloqueio();
   if (new URLSearchParams(location.search).get('assinar') === '1') {
+    const planoEscolhido = new URLSearchParams(location.search).get('plano');
+    if (planoEscolhido === 'anual' || planoEscolhido === 'mensal') planoTipo = planoEscolhido;
     history.replaceState(null, '', location.pathname);
     const v0 = await getDocs(collection(db, 'vinculos', email, 'promotores'));
     promotores = v0.docs.map(d => ({ uid: d.id, ...d.data() }));
