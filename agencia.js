@@ -256,9 +256,9 @@ function marcarRodape() {
   document.querySelectorAll('#rodape-nav button').forEach((b) => {
     const ativo = (b.dataset.act === 'equipe-hoje' && telaAtual === 'equipe')
       || (b.dataset.act === 'solicitacoes' && telaAtual === 'solicitacoes')
-      || (b.dataset.act === 'voltar' && telaAtual === 'promotores');
-    b.classList.toggle('text-amber-500', ativo);
-    b.classList.toggle('text-gray-300', !ativo);
+      || (b.dataset.act === 'voltar' && telaAtual === 'promotores')
+      || (b.dataset.act === 'config' && telaAtual === 'config');
+    b.classList.toggle('ativa', ativo);
   });
 }
 // Tema claro/escuro (logo sem fundo no modo claro)
