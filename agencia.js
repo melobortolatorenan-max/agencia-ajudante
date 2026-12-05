@@ -227,12 +227,12 @@ let periodoRel = 7;
 let ordemPromotores = 'nome';
 
 // marca na barra inferior a seção que está aberta (Promotores, Equipe ou Pedidos)
+let telaAtual = 'promotores';
 function marcarRodape() {
-  const titulo = ($('#titulo')?.textContent || '').toLowerCase();
   document.querySelectorAll('#rodape-nav button').forEach((b) => {
-    const ativo = (b.dataset.act === 'equipe-hoje' && titulo.includes('equipe'))
-      || (b.dataset.act === 'solicitacoes' && titulo.includes('pedidos'))
-      || (b.dataset.act === 'voltar' && !titulo.includes('equipe') && !titulo.includes('pedidos'));
+    const ativo = (b.dataset.act === 'equipe-hoje' && telaAtual === 'equipe')
+      || (b.dataset.act === 'solicitacoes' && telaAtual === 'solicitacoes')
+      || (b.dataset.act === 'voltar' && telaAtual === 'promotores');
     b.classList.toggle('text-amber-500', ativo);
     b.classList.toggle('text-gray-300', !ativo);
   });
@@ -491,6 +491,7 @@ onAuthStateChanged(auth, handleUser);
 
 // ---------- tela principal ----------
 function telaPrincipal() {
+  telaAtual = 'promotores';
   ouvirSolicitacoes();
   const nav = $('#rodape-nav'); if (nav) { nav.classList.remove('hidden'); document.body.classList.add('com-rodape'); }
   $('#topo').classList.remove('hidden');
@@ -527,13 +528,15 @@ function telaPrincipal() {
 async function carregarResumo() {
   const box = $('#resumo-equipe'); if (!box) return;
   if (!promotores.length) { box.innerHTML = '<div class="card p-4 text-gray-500 text-xs">Nenhum promotor na equipe ainda.</div>'; ultimoResumo = null; return; }
-  box.innerHTML = `<div class="card p-4 text-gray-500 text-xs">Carregando andamento de hoje: <span id="progresso-carr">0</span> de ${promotores.length}...</div>`;
+  const temCache = promotores.every(p => cache[p.uid]);
+  if (!temCache) box.innerHTML = `<div class="card p-4 text-gray-500 text-xs">Carregando andamento de hoje: <span id="progresso-carr">0</span> de ${promotores.length}...</div>`;
   const hoje = isoLocal(new Date()), dia = new Date().getDay();
   let prontos = 0;
+  const resultados = [];
+  const ordenar = (arr) => [...arr].sort((x, y) => (x.p.apelido || x.p.nome || '').localeCompare(y.p.apelido || y.p.nome || '', 'pt-BR'));
   const linhas = await Promise.all(promotores.map(async p => {
     try {
-      delete cache[p.uid];
-      const d = await dadosFiltrados(p.uid);
+      const d = await dadosComRetry(p.uid);
       const previstas = new Set([
         ...d.lojas.filter(l => diasDaLoja(l).includes(dia) && !d.visitas.some(v => v.lojaId === l.id && v.data === hoje && v.adiadaPara)).map(l => l.id),
         ...d.visitas.filter(v => v.extra && v.data === hoje).map(v => v.lojaId),
@@ -545,11 +548,17 @@ async function carregarResumo() {
       const saidas = d.vencidos.filter(v => v.dataRetirada === hoje).reduce((t, v) => t + (Number(v.qtd) || 0), 0);
       const semana = resumoDias(d, 7);
       const semF = semana.reduce((t, s) => t + s.feitas, 0), semP = semana.reduce((t, s) => t + s.previstas, 0);
-      return { p, ok: true, previstas, feitas, semVisita, adiadas, motivos, saidas, semF, semP };
-    } catch (e) { console.error(e); return { p, ok: false }; }
+      const r = { p, ok: true, previstas, feitas, semVisita, adiadas, motivos, saidas, semF, semP };
+      resultados.push(r); renderResumoTabela(ordenar(resultados), hoje);
+      return r;
+    } catch (e) { console.error(e); const r = { p, ok: false }; resultados.push(r); renderResumoTabela(ordenar(resultados), hoje); return r; }
     finally { prontos++; const c = $('#progresso-carr'); if (c) c.textContent = prontos; }
   }));
-  const ordenados = linhas.sort((x, y) => (x.p.apelido || x.p.nome || '').localeCompare(y.p.apelido || y.p.nome || '', 'pt-BR'));
+  renderResumoTabela(ordenar(linhas), hoje);
+}
+
+function renderResumoTabela(ordenados, hoje) {
+  const box = $('#resumo-equipe'); if (!box) return;
   ultimoResumo = { hoje, ordenados };
   const resolvidas = (l) => l.feitas + l.semVisita + l.adiadas;
   const situacao = (l) => {
@@ -562,10 +571,10 @@ async function carregarResumo() {
   const linhasHtml = ordenados.map((l, i) => {
     const nome = esc(l.p.apelido || l.p.nome || 'Promotor');
     const zebra = i % 2 ? 'bg-black/30' : '';
-    if (!l.ok) return `<tr class="${zebra} border-t border-gray-800"><td class="px-4 py-3 text-white font-bold">${nome}</td><td colspan="4" class="px-2 py-3 text-red-400 text-xs">Erro ao carregar</td></tr>`;
+    if (!l.ok) return `<tr data-act="relatorio" data-uid="${esc(l.p.uid)}" class="${zebra} border-t border-gray-800 cursor-pointer"><td class="px-4 py-3 text-white font-bold">${nome}</td><td colspan="4" class="px-2 py-3 text-red-400 text-xs">Erro ao carregar</td></tr>`;
     const [txt, cls, icone] = situacao(l);
     const pct = l.previstas ? Math.min(100, Math.round(resolvidas(l) / l.previstas * 100)) : 0;
-    return `<tr class="${zebra} border-t border-gray-800">
+    return `<tr data-act="relatorio" data-uid="${esc(l.p.uid)}" class="${zebra} border-t border-gray-800 cursor-pointer">
       <td class="px-2 py-3 align-top"><div class="text-white font-bold leading-tight break-words">${nome}</div><span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md border text-[9px] font-black uppercase whitespace-nowrap ${cls}"><i data-lucide="${icone}" class="w-3 h-3"></i>${txt}</span>${l.motivos.map(m => `<div class="text-[10px] text-gray-400 mt-1 leading-tight break-words max-w-[9rem]"><span class="text-gray-500">${esc(m.loja || 'Loja')}:</span> <span class="text-gray-200">${esc(m.motivo || 'sem motivo')}</span></div>`).join('')}</td>
       <td class="px-2 py-3 text-center"><div class="text-amber-500 font-black">${l.feitas}<span class="text-gray-500 font-bold"> / ${l.previstas}</span></div><div class="h-1.5 w-16 mx-auto mt-1 rounded bg-gray-800 overflow-hidden"><div class="h-1.5 bg-amber-500" style="width:${pct}%"></div></div></td>
       <td class="px-2 py-3 text-center font-black ${l.semVisita ? 'text-red-400' : 'text-gray-600'}">${l.semVisita}</td>
@@ -633,11 +642,11 @@ function renderListaPromotores() {
         <div class="text-white font-black italic uppercase text-sm">${esc(p.apelido || p.nome || 'Promotor')}</div>
         <div class="text-[11px] mt-1">${(p.marcas || []).length ? (p.marcas || []).map((m, i) => logosMarcas()[m] ? `<img src="${logosMarcas()[m]}" alt="${esc(m)}" class="inline-block h-5 w-auto mr-2 align-middle">` : `<span style="color:${CORES_MARCA[(norm(m).length + i) % CORES_MARCA.length]}">${esc(m)}</span>`).join(' ') : '<span class="text-gray-500">Todas as marcas</span>'}</div>
       </button>
-      <button data-act="fixar" data-uid="${esc(p.uid)}" class="p-2 text-amber-500" aria-label="Fixar no topo"><i data-lucide="pin" class="w-4 h-4"></i></button>
-      <button data-act="marcas-promotor" data-uid="${esc(p.uid)}" class="p-2 text-amber-500" aria-label="Marcas do promotor"><i data-lucide="tags" class="w-4 h-4"></i></button>
-      <button data-act="renomear" data-uid="${esc(p.uid)}" class="p-2 text-amber-500" aria-label="Alterar nome"><i data-lucide="pencil" class="w-4 h-4"></i></button>
-      <button data-act="planilha" data-uid="${esc(p.uid)}" class="p-2 text-amber-500" aria-label="Baixar planilha"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i></button>
-      <button data-act="remover" data-uid="${esc(p.uid)}" class="p-2 text-red-500" aria-label="Remover promotor"><i data-lucide="x" class="w-4 h-4"></i></button>
+      <button data-act="fixar" data-uid="${esc(p.uid)}" class="p-2 text-amber-500 flex flex-col items-center gap-0.5" aria-label="Fixar no topo" title="Fixar no topo"><i data-lucide="pin" class="w-4 h-4"></i><span class="text-[8px] font-bold uppercase leading-none">Fixar</span></button>
+      <button data-act="marcas-promotor" data-uid="${esc(p.uid)}" class="p-2 text-amber-500 flex flex-col items-center gap-0.5" aria-label="Marcas do promotor" title="Marcas do promotor"><i data-lucide="tags" class="w-4 h-4"></i><span class="text-[8px] font-bold uppercase leading-none">Marcas</span></button>
+      <button data-act="renomear" data-uid="${esc(p.uid)}" class="p-2 text-amber-500 flex flex-col items-center gap-0.5" aria-label="Alterar nome" title="Alterar nome"><i data-lucide="pencil" class="w-4 h-4"></i><span class="text-[8px] font-bold uppercase leading-none">Renomear</span></button>
+      <button data-act="planilha" data-uid="${esc(p.uid)}" class="p-2 text-amber-500 flex flex-col items-center gap-0.5" aria-label="Baixar planilha" title="Baixar planilha"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="text-[8px] font-bold uppercase leading-none">Planilha</span></button>
+      <button data-act="remover" data-uid="${esc(p.uid)}" class="p-2 text-red-500 flex flex-col items-center gap-0.5" aria-label="Remover promotor" title="Remover promotor"><i data-lucide="x" class="w-4 h-4"></i><span class="text-[8px] font-bold uppercase leading-none">Remover</span></button>
     </div>`).join('');
   if (window.lucide) lucide.createIcons();
 }
@@ -702,6 +711,12 @@ async function dadosDo(uid) {
 
 // ---------- marcas da agência e filtro por marca ----------
 const marcasAgencia = () => Array.isArray(perfil && perfil.marcas) ? perfil.marcas : [];
+
+const comTimeout = (pr, ms = 10000) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error('tempo esgotado')), ms))]);
+const dadosComRetry = async (uid) => {
+  try { return await comTimeout(dadosFiltrados(uid)); }
+  catch (e) { return await comTimeout(dadosFiltrados(uid)); }
+};
 
 // Dados do promotor só das marcas que a agência escolheu para ele
 async function dadosFiltrados(uid) {
@@ -981,6 +996,7 @@ function tempoEspera(s) {
   return `há ${Math.round(min / 1440)} dia(s)`;
 }
 function telaSolicitacoes() {
+  telaAtual = 'solicitacoes';
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Solicitações';
   const ordenadas = [...solicitacoesAg].filter(s => norm(s.lojaNome).includes(norm(buscaSol))).sort((x, y) => ordemSol === 'promotor'
@@ -1254,6 +1270,7 @@ function mostrarTutorial() {
 let configSub = '';
 function telaConfig(sub) {
   if (sub !== undefined) configSub = sub;
+  telaAtual = 'config';
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Configurações';
   const grande = localStorage.getItem('agencia_texto_grande') === '1';
@@ -1440,6 +1457,7 @@ async function pagarPlano() {
   }
 }
 function telaEquipeHoje() {
+  telaAtual = 'equipe';
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Equipe hoje';
   tela(`
@@ -1688,7 +1706,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'sol-ordem') { ordemSol = b.dataset.o; telaSolicitacoes(); }
   else if (act === 'sol-recusar') responderSolicitacao(b.dataset.id, 'recusada');
   else if (act === 'config-sub') telaConfig(b.dataset.sub);
-  else if (act === 'equipe-hoje') telaEquipeHoje();
+  else if (act === 'equipe-hoje') { promotores.forEach(p => delete cache[p.uid]); telaEquipeHoje(); }
   else if (act === 'convites') telaConvites();
   else if (act === 'reenviar-expirados') reenviarExpirados();
   else if (act === 'redefinir-senha') resetSenha(email);
@@ -1700,7 +1718,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'compacta-alternar') { const on = localStorage.getItem('agencia_compacta') !== '1'; localStorage.setItem('agencia_compacta', on ? '1' : '0'); document.body.classList.toggle('compacta', on); telaConfig(); }
   else if (act === 'instalar') alert('No Chrome do celular, toque nos três pontos e em "Adicionar à tela inicial".');
   else if (act === 'termos') window.open('termos.html', '_blank');
-  else if (act === 'privacidade') window.open('https://promotor-ajudante.vercel.app/politica-de-privacidade.html', '_blank');
+  else if (act === 'privacidade') window.open('https://promotor-ajudante.vercel.app/politica-de-privacidade.html?tema=escuro', '_blank');
   else if (act === 'excluir-conta') excluirConta();
   else if (act === 'compartilhar-resumo') compartilharResumo();
   else if (act === 'tema-alternar') { localStorage.setItem('agencia_tema', localStorage.getItem('agencia_tema') === 'claro' ? 'escuro' : 'claro'); aplicarTemaAg(); telaConfig(); }
