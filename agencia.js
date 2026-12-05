@@ -228,6 +228,30 @@ let ordemPromotores = 'nome';
 
 // marca na barra inferior a seção que está aberta (Promotores, Equipe ou Pedidos)
 let telaAtual = 'promotores';
+// ---- voltar do cabeçalho (item 9): volta à tela anterior, não ao início ----
+// Não existe pilha de histórico: guardamos só a restauração da última tela,
+// calculada a partir de telaAtual (+ configSub) ANTES de cada navegação.
+// abrirRelatorio e as telas de marcas/convites/planos não mudam telaAtual,
+// então a tela de origem continua sendo a tela corrente na hora de salvar.
+let telaAnteriorFn = null;
+let restaurandoAnterior = false;
+function restaurarTelaAtual() {
+  if (telaAtual === 'equipe') return () => telaEquipeHoje();
+  if (telaAtual === 'solicitacoes') return () => telaSolicitacoes();
+  if (telaAtual === 'config') { const sub = configSub; return () => telaConfig(sub); }
+  return () => telaPrincipal();
+}
+function salvarAnterior(destino) {
+  if (restaurandoAnterior) return; // restauração não cria um novo "anterior"
+  if (destino && destino === telaAtual) return; // re-render da mesma tela: não sobrescreve
+  telaAnteriorFn = restaurarTelaAtual();
+}
+function voltarTela() {
+  const f = telaAnteriorFn;
+  telaAnteriorFn = null;
+  if (f) { restaurandoAnterior = true; try { f(); } finally { restaurandoAnterior = false; } return; }
+  telaPrincipal();
+}
 function marcarRodape() {
   document.querySelectorAll('#rodape-nav button').forEach((b) => {
     const ativo = (b.dataset.act === 'equipe-hoje' && telaAtual === 'equipe')
@@ -491,6 +515,7 @@ onAuthStateChanged(auth, handleUser);
 
 // ---------- tela principal ----------
 function telaPrincipal() {
+  salvarAnterior('promotores');
   telaAtual = 'promotores';
   ouvirSolicitacoes();
   const nav = $('#rodape-nav'); if (nav) { nav.classList.remove('hidden'); document.body.classList.add('com-rodape'); }
@@ -737,6 +762,7 @@ async function dadosFiltrados(uid) {
 }
 
 function telaMarcasAgencia(msg = '') {
+  salvarAnterior('marcas-agencia');
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Marcas';
   const lista = marcasAgencia();
@@ -773,6 +799,7 @@ async function salvarMarcasAgencia(nova) {
 
 function telaMarcasPromotor(uid, msg = '') {
   const p = promotores.find(x => x.uid === uid); if (!p) return telaPrincipal();
+  salvarAnterior('marcas-promotor');
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Marcas do promotor';
   const lista = marcasAgencia(), atuais = p.marcas || [];
@@ -818,6 +845,7 @@ function iniciarVoz() {
 
 // ---------- convites enviados (dentro de Configurações) ----------
 function telaConvites() {
+  salvarAnterior('convites');
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Convites';
   const agora = new Date();
@@ -996,6 +1024,7 @@ function tempoEspera(s) {
   return `há ${Math.round(min / 1440)} dia(s)`;
 }
 function telaSolicitacoes() {
+  salvarAnterior('solicitacoes');
   telaAtual = 'solicitacoes';
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Solicitações';
@@ -1269,6 +1298,7 @@ function mostrarTutorial() {
 // ---------- configurações e equipe de hoje ----------
 let configSub = '';
 function telaConfig(sub) {
+  salvarAnterior('config');
   if (sub !== undefined) configSub = sub;
   telaAtual = 'config';
   $('#topo').classList.remove('hidden');
@@ -1367,6 +1397,7 @@ function temAcessoAgencia(perfil, assin) {
 }
 function telaBloqueio() { telaPlanos({ bloqueio: true }); }
 function telaPlanos(opts = {}) {
+  if (!opts.bloqueio) salvarAnterior('planos');
   const bloqueio = !!opts.bloqueio;
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Plano de assinatura';
@@ -1457,6 +1488,7 @@ async function pagarPlano() {
   }
 }
 function telaEquipeHoje() {
+  salvarAnterior('equipe');
   telaAtual = 'equipe';
   $('#topo').classList.remove('hidden');
   $('#titulo').textContent = 'Equipe hoje';
@@ -1470,6 +1502,7 @@ function telaEquipeHoje() {
 // ---------- relatório ----------
 async function abrirRelatorio(uid) {
   const p = promotores.find(x => x.uid === uid); if (!p) return;
+  salvarAnterior('relatorio');
   atual = uid;
   $('#titulo').textContent = p.apelido || p.nome || 'Promotor';
   tela('<p class="text-gray-500 text-sm">Carregando...</p>');
@@ -1718,7 +1751,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'compacta-alternar') { const on = localStorage.getItem('agencia_compacta') !== '1'; localStorage.setItem('agencia_compacta', on ? '1' : '0'); document.body.classList.toggle('compacta', on); telaConfig(); }
   else if (act === 'instalar') alert('No Chrome do celular, toque nos três pontos e em "Adicionar à tela inicial".');
   else if (act === 'termos') window.open('termos.html', '_blank');
-  else if (act === 'privacidade') window.open('https://promotor-ajudante.vercel.app/politica-de-privacidade.html?tema=escuro', '_blank');
+  else if (act === 'privacidade') window.open('politica-de-privacidade.html?tema=escuro', '_blank');
   else if (act === 'excluir-conta') excluirConta();
   else if (act === 'compartilhar-resumo') compartilharResumo();
   else if (act === 'tema-alternar') { localStorage.setItem('agencia_tema', localStorage.getItem('agencia_tema') === 'claro' ? 'escuro' : 'claro'); aplicarTemaAg(); telaConfig(); }
@@ -1731,6 +1764,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'logo-marca') escolherLogoMarca(b.dataset.nome);
   else if (act === 'rem-marca') salvarMarcasAgencia(marcasAgencia().filter(m => m !== b.dataset.nome));
   else if (act === 'voz') iniciarVoz();
+  else if (act === 'voltar-tela') voltarTela();
   else if (act === 'voltar') telaPrincipal();
   else if (act === 'mes') { mes = new Date(mes.getFullYear(), mes.getMonth() + Number(b.dataset.n), 1); rotaRender(null); }
   else if (act === 'dia') rotaRender(b.dataset.dia);
