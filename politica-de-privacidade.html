@@ -10,10 +10,15 @@
 h1{font-size:22px;margin-bottom:4px}h2{font-size:16px;margin-top:26px}.data{color:#6b7280;font-size:13px;margin-bottom:18px}
 footer{margin-top:40px;color:#6b7280;font-size:12px;border-top:1px solid #e5e7eb;padding-top:12px}
 @media (prefers-color-scheme: dark){body{color:#e5e7eb;background:#000}.data{color:#9ca3af}footer{color:#9ca3af;border-top-color:#374151}a{color:#f59e0b}}
-body.tema-escuro{color:#e5e7eb;background:#000}
-body.tema-escuro .data,body.tema-escuro footer{color:#9ca3af}
-body.tema-escuro footer{border-top-color:#374151}
-body.tema-escuro a{color:#f59e0b}</style></head>
+body.tema-escuro{color:#e5e7eb !important;background:#000 !important}
+body.tema-escuro .data,body.tema-escuro footer{color:#9ca3af !important}
+body.tema-escuro footer{border-top-color:#374151 !important}
+body.tema-escuro a{color:#f59e0b !important}
+html.tema-escuro body{color:#e5e7eb !important;background:#000 !important}
+html.tema-escuro .data,html.tema-escuro footer{color:#9ca3af !important}
+html.tema-escuro footer{border-top-color:#374151 !important}
+html.tema-escuro a{color:#f59e0b !important}</style>
+<script>try{if(new URLSearchParams(location.search).get('tema')==='escuro'){document.documentElement.classList.add('tema-escuro');}}catch(e){}</script></head>
 <body>
 <h1>Política de privacidade</h1>
 <p class="data">Agência Ajudante · Versão de 05/12/2026</p>
