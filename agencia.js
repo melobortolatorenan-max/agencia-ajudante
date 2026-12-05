@@ -237,6 +237,21 @@ function marcarRodape() {
     b.classList.toggle('text-gray-300', !ativo);
   });
 }
+// Tema claro/escuro (logo sem fundo no modo claro)
+const LOGO_AG_CLARO = 'logo-agencia-modo-claro.png';
+function aplicarTemaAg() {
+  const trocaImgs = () => {
+    const claro = localStorage.getItem('agencia_tema') === 'claro';
+    document.documentElement.classList.toggle('tema-claro', claro);
+    document.querySelectorAll('img').forEach((im) => {
+      const src = im.getAttribute('src') || '';
+      if (claro && /^logo\.png$/.test(src)) { im.dataset.logoEscuro = im.dataset.logoEscuro || src; im.setAttribute('src', LOGO_AG_CLARO); }
+      else if (!claro && im.dataset.logoEscuro) im.setAttribute('src', im.dataset.logoEscuro);
+    });
+  };
+  trocaImgs();
+  if (!window.__temaObsAg) { window.__temaObsAg = new MutationObserver(trocaImgs); window.__temaObsAg.observe(document.body, { childList: true, subtree: true }); }
+}
 const tela = (html) => { $('#corpo').innerHTML = html; if (window.lucide) lucide.createIcons(); marcarRodape(); };
 const erroBox = (msg) => msg ? `<p class="text-red-400 text-sm mb-3">${esc(msg)}</p>` : '';
 const ligarForm = (id, fn) => { const f = document.getElementById(id); if (f) f.addEventListener('submit', fn); };
@@ -471,6 +486,7 @@ async function handleUser(u) {
   telaPrincipal();
 }
 
+aplicarTemaAg();
 onAuthStateChanged(auth, handleUser);
 
 // ---------- tela principal ----------
@@ -1273,6 +1289,7 @@ function telaConfig(sub) {
     <button data-act="rel-planilha" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Planilha da equipe</div><div class="text-gray-500 text-[11px] mt-1">Visitas e vencidos retirados de todos os promotores · baixar em CSV</div></button>
     <button data-act="rel-informativos" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Informativos</div><div class="text-gray-500 text-[11px] mt-1">Histórico de informativos enviados aos promotores · baixar em TXT</div></button>`;
   else if (configSub === 'pref') corpo = `${voltar}${titulo('Preferências e ajuda')}
+    ${item('tema-alternar', 'Tema', localStorage.getItem('agencia_tema') === 'claro' ? 'Claro (toque para escuro)' : 'Escuro (toque para claro)')}
     ${item('texto-alternar', 'Tamanho do texto', grande ? 'Grande (toque para normal)' : 'Normal (toque para grande)')}
     ${item('contraste-alternar', 'Alto contraste', contraste ? 'Ligado (toque para desligar)' : 'Desligado (toque para ligar)')}
     ${item('compacta-alternar', 'Lista compacta', compacta ? 'Ligada (toque para desligar)' : 'Desligada (toque para ligar)')}
@@ -1686,6 +1703,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'privacidade') window.open('https://promotor-ajudante.vercel.app/politica-de-privacidade.html', '_blank');
   else if (act === 'excluir-conta') excluirConta();
   else if (act === 'compartilhar-resumo') compartilharResumo();
+  else if (act === 'tema-alternar') { localStorage.setItem('agencia_tema', localStorage.getItem('agencia_tema') === 'claro' ? 'escuro' : 'claro'); aplicarTemaAg(); telaConfig(); }
   else if (act === 'texto-alternar') { localStorage.setItem('agencia_texto_grande', localStorage.getItem('agencia_texto_grande') === '1' ? '0' : '1'); aplicarTamanhoTexto(); telaConfig(); }
   else if (act === 'imprimir-equipe') imprimirEquipe();
   else if (act === 'reenviar-convite') reenviarConvite(b.dataset.email);
