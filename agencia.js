@@ -1314,7 +1314,7 @@ function telaConfig(sub) {
   if (configSub === 'conta') corpo = `${voltar}${titulo('Minha conta')}
     <div class="card p-4 mb-3"><div class="text-[9px] text-gray-500 font-black uppercase mb-1">Agência</div><div class="text-white font-black italic uppercase text-sm truncate">${esc((perfil && perfil.nome) || 'Sem nome')}</div><div class="text-gray-400 text-xs truncate">${esc(email || '')}</div></div>
     <form id="f-nome-exibido" class="card p-4 mb-3 space-y-2"><div class="text-[9px] text-gray-500 font-black uppercase">Nome exibido no app</div><input name="nome" class="campo" maxlength="40" value="${esc((perfil && (perfil.nomeExibido || perfil.nome)) || '')}"><button class="btn-line">Salvar nome</button></form>
-    ${item('plano', 'Plano de assinatura', 'Valores, faixas e desconto no Pix ou débito')}
+    ${item('plano', 'Plano de assinatura', 'Valores, faixas e desconto no Pix')}
     ${item('redefinir-senha', 'Redefinir senha', 'Receba um link no e-mail para trocar a senha')}
     <button data-act="excluir-conta" class="w-full py-4 rounded-xl border border-red-900/50 text-[10px] font-black uppercase text-red-500 mt-4">Excluir minha conta</button>`;
   else if (configSub === 'equipe') corpo = `${voltar}${titulo('Equipe')}
@@ -1356,7 +1356,7 @@ function telaConfig(sub) {
   ligarForm('f-nome-exibido', salvarNomeExibido);
 }
 
-// ---------- Plano de assinatura (cobrança real: anual Pix/débito ou mensal no cartão) ----------
+// ---------- Plano de assinatura (cobrança real: anual Pix ou mensal no cartão) ----------
 const PLANO_AGENCIA = { mensal: 59.90, anual: 629 };
 const PLANO_PROMOTOR = { mensal: 49.90, anual: 500 };
 const FAIXAS_PLANO = [
@@ -1366,7 +1366,10 @@ const FAIXAS_PLANO = [
 ];
 const COBRANCA_ATIVA = true;
 const PAGAMENTO_URL = 'https://promotor-ajudante.vercel.app/api/criar-cobranca';
-let planoTipo = 'anual';                       // 'anual' (Pix ou débito) ou 'mensal' (cartão)
+const PAGAMENTO_PIX_URL = 'https://promotor-ajudante.vercel.app/api/criar-pix';
+let pixTimer = null;                  // verificação automática do pagamento Pix
+let pixValidaAteAntes = 0;           // validaAte (ms) antes de gerar o Pix
+let planoTipo = 'anual';                       // 'anual' (Pix) ou 'mensal' (cartão)
 let planoLista = [{ nome: '', email: '' }];    // promotores informados pela agência
 const brl = (v) => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const emailOk = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e || '').trim());
@@ -1397,6 +1400,7 @@ function temAcessoAgencia(perfil, assin) {
 }
 function telaBloqueio() { telaPlanos({ bloqueio: true }); }
 function telaPlanos(opts = {}) {
+  pararPixTimer();
   if (!opts.bloqueio) salvarAnterior('planos');
   const bloqueio = !!opts.bloqueio;
   $('#topo').classList.remove('hidden');
@@ -1414,7 +1418,7 @@ function telaPlanos(opts = {}) {
     </div>`).join('');
   const faixasLista = FAIXAS_PLANO.map((f) => {
     const c = calcPlano(f.ref || (f.ate === 5 ? 1 : f.ate === 10 ? 6 : 11));
-    return `<div class="py-2 border-b border-gray-800 text-[12px]"><div class="flex justify-between"><span class="text-gray-200">${f.nome}</span><b class="text-amber-500">${Math.round(f.desc * 100)}%</b></div><div class="text-[11px] text-gray-400 mt-1">Mensal ${brl(c.mensal)} · Anual Pix ou débito ${brl(c.pix)}</div></div>`;
+    return `<div class="py-2 border-b border-gray-800 text-[12px]"><div class="flex justify-between"><span class="text-gray-200">${f.nome}</span><b class="text-amber-500">${Math.round(f.desc * 100)}%</b></div><div class="text-[11px] text-gray-400 mt-1">Mensal ${brl(c.mensal)} · Anual Pix ${brl(c.pix)}</div></div>`;
   }).join('');
   tela(`
     ${bloqueio
@@ -1424,7 +1428,7 @@ function telaPlanos(opts = {}) {
     <p class="text-gray-400 text-[12px] mb-4">Informe os promotores da equipe. Quem já tem conta recebe o convite. Quem não tem recebe a conta criada.</p>
 
     <div class="card p-3 mb-3 grid grid-cols-2 gap-2">
-      <button data-plano-tipo="anual" class="${planoTipo === 'anual' ? 'btn' : 'btn-line'} text-[12px]">Anual · Pix ou débito</button>
+      <button data-plano-tipo="anual" class="${planoTipo === 'anual' ? 'btn' : 'btn-line'} text-[12px]">Anual · Pix</button>
       <button data-plano-tipo="mensal" class="${planoTipo === 'mensal' ? 'btn' : 'btn-line'} text-[12px]">Mensal · cartão</button>
     </div>
 
@@ -1432,13 +1436,13 @@ function telaPlanos(opts = {}) {
     <button data-plano-add class="btn-line w-full mb-4">+ Adicionar promotor</button>
 
     <div class="card p-4 mb-3 space-y-2">
-      <div class="flex justify-between text-sm"><span class="text-gray-400">Promotores com e-mail válido</span><b class="text-white">${validos.length}</b></div>
-      <div class="flex justify-between text-sm"><span class="text-gray-400">Faixa</span><b class="text-amber-500">${r.faixa.nome}</b></div>
-      <div class="flex justify-between text-sm"><span class="text-gray-400">${planoTipo === 'mensal' ? 'Valor mensal (cartão)' : 'Valor anual (Pix ou débito, ' + Math.round(r.faixa.desc * 100) + '% off)'}</span><b class="text-amber-500">${brl(valorAtual)}</b></div>
-      ${planoTipo === 'mensal' ? '' : `<div class="flex justify-between text-[11px]"><span class="text-gray-500">Anual sem desconto</span><span class="text-gray-400">${brl(r.anual)}</span></div>`}
+      <div class="flex justify-between text-sm"><span class="text-gray-400">Promotores com e-mail válido</span><b id="plano-validos" class="text-white">${validos.length}</b></div>
+      <div class="flex justify-between text-sm"><span class="text-gray-400">Faixa</span><b id="plano-faixa" class="text-amber-500">${r.faixa.nome}</b></div>
+      <div class="flex justify-between text-sm"><span class="text-gray-400">${planoTipo === 'mensal' ? 'Valor mensal (cartão)' : 'Valor anual (Pix, ' + Math.round(r.faixa.desc * 100) + '% off)'}</span><b id="plano-valor" class="text-amber-500">${brl(valorAtual)}</b></div>
+      ${planoTipo === 'mensal' ? '' : `<div class="flex justify-between text-[11px]"><span class="text-gray-500">Anual sem desconto</span><span id="plano-cheio" class="text-gray-400">${brl(r.anual)}</span></div>`}
     </div>
 
-    <button data-act="plano-pagar" class="btn w-full mb-2">${planoTipo === 'mensal' ? 'Assinar no cartão (mensal)' : 'Pagar anual no Pix ou débito'}</button>
+    <button data-act="plano-pagar" class="btn w-full mb-2">${planoTipo === 'mensal' ? 'Assinar no cartão (mensal)' : 'Pagar anual com Pix'}</button>
     <p id="plano-msg" class="text-[12px] text-gray-400 mb-4"></p>
 
     <div class="card p-4 mb-3">
@@ -1446,7 +1450,7 @@ function telaPlanos(opts = {}) {
       ${faixasLista}
     </div>
     <p class="text-[11px] text-gray-500 mb-2">Mensal: soma das mensalidades (agência + promotores), no cartão de crédito com renovação automática.</p>
-    <p class="text-[11px] text-gray-500 mb-4">Anual: soma dos anuais. No Pix ou débito, tem o desconto da faixa.</p>
+    <p class="text-[11px] text-gray-500 mb-4">Anual: soma dos anuais. No Pix, tem o desconto da faixa.</p>
     <a href="https://promotor-ajudante.vercel.app/apresentacao.html?app=agencia" class="block text-center text-[12px] font-bold text-amber-500 mb-4">Quer saber mais sobre o app? <span class="underline">Saiba mais sobre o app</span></a>
     ${bloqueio
       ? `<button data-act="sair" class="w-full py-4 rounded-xl border border-red-900/50 text-[10px] font-black uppercase text-red-500 mt-2">Sair da conta</button>`
@@ -1455,11 +1459,23 @@ function telaPlanos(opts = {}) {
   // ligações feitas depois de desenhar a tela (sem perder o foco ao digitar)
   document.querySelectorAll('[data-plano-campo]').forEach((el) => el.addEventListener('input', (ev) => {
     planoLista[Number(el.dataset.i)][el.dataset.planoCampo] = ev.target.value;
+    atualizarResumoPlano();
   }));
   document.querySelectorAll('[data-plano-tipo]').forEach((el) => el.addEventListener('click', () => { planoTipo = el.dataset.planoTipo; telaPlanos(); }));
   document.querySelectorAll('[data-plano-rem]').forEach((el) => el.addEventListener('click', () => { planoLista.splice(Number(el.dataset.planoRem), 1); telaPlanos(); }));
   const add = document.querySelector('[data-plano-add]');
   if (add) add.addEventListener('click', () => { planoLista.push({ nome: '', email: '' }); telaPlanos(); });
+}
+// atualiza contador, faixa e valores da tela de planos enquanto digita
+function atualizarResumoPlano() {
+  const v = promotoresValidos();
+  const n2 = Math.max(1, v.length);
+  const r2 = calcPlano(n2);
+  const el = (id) => document.getElementById(id);
+  if (el('plano-validos')) el('plano-validos').textContent = v.length;
+  if (el('plano-faixa')) el('plano-faixa').textContent = r2.faixa.nome;
+  if (el('plano-valor')) el('plano-valor').textContent = brl(planoTipo === 'mensal' ? r2.mensal : r2.pix);
+  if (el('plano-cheio')) el('plano-cheio').textContent = brl(r2.anual);
 }
 async function pagarPlano() {
   const msg = document.getElementById('plano-msg');
@@ -1472,6 +1488,21 @@ async function pagarPlano() {
   set('Abrindo o pagamento...');
   try {
     const token = await u.getIdToken();
+    // anual: Pix direto no app, com QR Code (sem sair para o checkout)
+    if (planoTipo === 'anual') {
+      const r = await fetch(PAGAMENTO_PIX_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({
+          plano: planoTipo,
+          promotores: validos.map((p) => ({ nome: p.nome.trim(), email: p.email.trim().toLowerCase() })),
+        }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.qrCode || !j.copiaCola) throw new Error(j.erro || ('http-' + r.status));
+      return telaPix(j);
+    }
+    // mensal: assinatura no cartão, via checkout do Mercado Pago
     const r = await fetch(PAGAMENTO_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
@@ -1485,6 +1516,77 @@ async function pagarPlano() {
     window.location.href = j.url;
   } catch (e) {
     set('Não foi possível abrir o pagamento (' + e.message + '). Tente de novo.');
+  }
+}
+function pararPixTimer() { if (pixTimer) { clearInterval(pixTimer); pixTimer = null; } }
+// tela do Pix: QR Code, copia e cola e verificação automática do pagamento
+async function telaPix(d) {
+  pararPixTimer();
+  salvarAnterior('planos');
+  // guarda o validaAte atual para saber quando o pagamento liberar o acesso
+  try {
+    const u = auth.currentUser;
+    const s = u ? await getDoc(doc(db, 'assinaturas', u.uid)).catch(() => null) : null;
+    const a = s && s.exists() ? s.data() : null;
+    pixValidaAteAntes = a && a.validaAte && a.validaAte.toMillis ? a.validaAte.toMillis() : 0;
+  } catch (e) { pixValidaAteAntes = 0; }
+  $('#topo').classList.remove('hidden');
+  $('#titulo').textContent = 'Pagar com Pix';
+  const exp = d.expiracao ? new Date(d.expiracao).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  tela(`
+    <button data-act="config-sub" data-sub="conta" class="text-amber-500 text-[11px] font-black uppercase mb-3">← Minha conta</button>
+    <h2 class="text-amber-500 font-black italic uppercase text-lg mb-2">Pague com Pix</h2>
+    <p class="text-gray-400 text-[12px] mb-4">Escaneie o QR Code com o app do seu banco ou copie o código Pix abaixo.</p>
+    <div class="card p-4 mb-3 text-center">
+      <img src="data:image/png;base64,${d.qrCode}" alt="QR Code Pix" class="mx-auto w-56 h-56 bg-white rounded-xl p-2">
+      <div class="flex justify-between text-sm mt-4"><span class="text-gray-400">Valor</span><b class="text-amber-500">${brl(d.valor)}</b></div>
+      ${exp ? `<div class="flex justify-between text-[11px] mt-1"><span class="text-gray-500">QR Code válido até</span><span class="text-gray-400">${exp}</span></div>` : ''}
+    </div>
+    <div class="card p-4 mb-3">
+      <div class="text-[9px] text-gray-500 font-black uppercase mb-2">Pix copia e cola</div>
+      <p id="pix-codigo" class="text-[11px] text-gray-300 break-all mb-3">${esc(d.copiaCola)}</p>
+      <button id="pix-copiar" class="btn-line w-full">Copiar código Pix</button>
+    </div>
+    <button id="pix-verificar" class="btn w-full mb-2">Já paguei — verificar</button>
+    <p id="pix-msg" class="text-[12px] text-gray-400 mb-4">Assim que o pagamento for confirmado, seu acesso é liberado automaticamente.</p>
+    <button id="pix-voltar" class="btn-line w-full">Voltar ao plano</button>`);
+  const copiar = document.getElementById('pix-copiar');
+  if (copiar) copiar.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(d.copiaCola); copiar.textContent = 'Código copiado!'; }
+    catch (e) {
+      const t = document.getElementById('pix-codigo');
+      if (t) { const r = document.createRange(); r.selectNodeContents(t); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+      copiar.textContent = 'Código selecionado — copie com Ctrl+C';
+    }
+    setTimeout(() => { copiar.textContent = 'Copiar código Pix'; }, 3000);
+  });
+  const verificar = document.getElementById('pix-verificar');
+  if (verificar) verificar.addEventListener('click', () => verificarPix(false));
+  const voltar = document.getElementById('pix-voltar');
+  if (voltar) voltar.addEventListener('click', () => { pararPixTimer(); telaPlanos(); });
+  // verifica sozinho a cada 15s por até 5 minutos
+  let tentativas = 0;
+  pixTimer = setInterval(() => { tentativas++; if (tentativas > 20) return pararPixTimer(); verificarPix(true); }, 15000);
+}
+async function verificarPix(silencioso) {
+  const msg = document.getElementById('pix-msg');
+  if (!msg) return pararPixTimer();   // saiu da tela do Pix: para de verificar
+  const set = (t) => { if (msg) msg.textContent = t; };
+  try {
+    const u = auth.currentUser;
+    if (!u) return set('Entre na sua conta para verificar.');
+    const s = await getDoc(doc(db, 'assinaturas', u.uid)).catch(() => null);
+    const a = s && s.exists() ? s.data() : null;
+    const ate = a && a.validaAte && a.validaAte.toMillis ? a.validaAte.toMillis() : 0;
+    if (ate > Date.now() && ate > pixValidaAteAntes) {
+      pararPixTimer();
+      set('Pagamento confirmado! Acesso liberado.');
+      setTimeout(() => telaPrincipal(), 1500);
+      return;
+    }
+    if (!silencioso) set('Ainda não confirmamos o pagamento. Aguarde alguns instantes e toque em verificar de novo.');
+  } catch (e) {
+    if (!silencioso) set('Não foi possível verificar agora. Tente de novo.');
   }
 }
 function telaEquipeHoje() {
