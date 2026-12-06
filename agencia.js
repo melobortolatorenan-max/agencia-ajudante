@@ -1544,7 +1544,7 @@ async function telaPix(d) {
     <div class="card p-4 mb-3 text-center">
       <img src="data:image/png;base64,${d.qrCode}" alt="QR Code Pix" class="mx-auto w-56 h-56 bg-white rounded-xl p-2">
       <div class="flex justify-between text-sm mt-4"><span class="text-gray-400">Valor</span><b class="text-amber-500">${brl(d.valor)}</b></div>
-      ${exp ? `<div class="flex justify-between text-[11px] mt-1"><span class="text-gray-500">QR Code válido até</span><span class="text-gray-400">${exp}</span></div>` : ''}
+      ${exp ? `<div class="flex justify-between text-[11px] mt-1"><span class="text-gray-500">${d.validadeMinutos ? 'QR Code válido por ' + d.validadeMinutos + ' minutos · até' : 'QR Code válido até'}</span><span class="text-gray-400">${exp}</span></div>` : ''}
     </div>
     <div class="card p-4 mb-3">
       <div class="text-[9px] text-gray-500 font-black uppercase mb-2">Pix copia e cola</div>
