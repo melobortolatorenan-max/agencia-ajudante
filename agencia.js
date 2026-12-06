@@ -1367,8 +1367,11 @@ const FAIXAS_PLANO = [
 const COBRANCA_ATIVA = true;
 const PAGAMENTO_URL = 'https://promotor-ajudante.vercel.app/api/criar-cobranca';
 const PAGAMENTO_PIX_URL = 'https://promotor-ajudante.vercel.app/api/criar-pix';
+const VERIFICAR_PIX_URL = 'https://promotor-ajudante.vercel.app/api/verificar-pagamento';
 let pixTimer = null;                  // verificação automática do pagamento Pix
 let pixValidaAteAntes = 0;           // validaAte (ms) antes de gerar o Pix
+let pixCobrancaId = null;            // cobrança do Pix exibido na tela
+let pixVerificando = false;          // evita duas verificações ao mesmo tempo
 let planoTipo = 'anual';                       // 'anual' (Pix) ou 'mensal' (cartão)
 let planoLista = [{ nome: '', email: '' }];    // promotores informados pela agência
 const brl = (v) => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -1518,10 +1521,11 @@ async function pagarPlano() {
     set('Não foi possível abrir o pagamento (' + e.message + '). Tente de novo.');
   }
 }
-function pararPixTimer() { if (pixTimer) { clearInterval(pixTimer); pixTimer = null; } }
+function pararPixTimer() { if (pixTimer) { clearInterval(pixTimer); pixTimer = null; } pixCobrancaId = null; }
 // tela do Pix: QR Code, copia e cola e verificação automática do pagamento
 async function telaPix(d) {
   pararPixTimer();
+  pixCobrancaId = d.cobrancaId || null;
   salvarAnterior('planos');
   // guarda o validaAte atual para saber quando o pagamento liberar o acesso
   try {
@@ -1572,9 +1576,30 @@ async function verificarPix(silencioso) {
   const msg = document.getElementById('pix-msg');
   if (!msg) return pararPixTimer();   // saiu da tela do Pix: para de verificar
   const set = (t) => { if (msg) msg.textContent = t; };
+  if (pixVerificando) return;
+  pixVerificando = true;
   try {
     const u = auth.currentUser;
     if (!u) return set('Entre na sua conta para verificar.');
+    // 1) confirma direto no Mercado Pago (não depende do webhook do painel)
+    if (pixCobrancaId) {
+      try {
+        const token = await u.getIdToken();
+        const r = await fetch(VERIFICAR_PIX_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ cobrancaId: pixCobrancaId }),
+        });
+        const v = await r.json().catch(() => ({}));
+        if (r.ok && v.pago) {
+          pararPixTimer();
+          set('Pagamento confirmado! Acesso liberado.');
+          setTimeout(() => telaPrincipal(), 1500);
+          return;
+        }
+      } catch (e) { /* cai para a verificação pela assinatura abaixo */ }
+    }
+    // 2) via assinatura liberada pelo webhook
     const s = await getDoc(doc(db, 'assinaturas', u.uid)).catch(() => null);
     const a = s && s.exists() ? s.data() : null;
     const ate = a && a.validaAte && a.validaAte.toMillis ? a.validaAte.toMillis() : 0;
@@ -1587,6 +1612,8 @@ async function verificarPix(silencioso) {
     if (!silencioso) set('Ainda não confirmamos o pagamento. Aguarde alguns instantes e toque em verificar de novo.');
   } catch (e) {
     if (!silencioso) set('Não foi possível verificar agora. Tente de novo.');
+  } finally {
+    pixVerificando = false;
   }
 }
 function telaEquipeHoje() {
