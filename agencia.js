@@ -112,14 +112,16 @@ async function baixarRelatorioEquipe(n) {
     const previstas = sem.reduce((t, s) => t + s.previstas, 0), feitas = sem.reduce((t, s) => t + s.feitas, 0);
     const semVisita = d.visitas.filter(v => dentro(v.data) && v.semVisita && !v.adiadaPara);
     const adiadas = d.visitas.filter(v => dentro(v.data) && v.adiadaPara).length;
+    const chk = d.visitas.filter(v => dentro(v.data) && Array.isArray(v.checklist));
+    const chkF = chk.reduce((t, v) => t + v.checklist.length, 0), chkT = chk.reduce((t, v) => t + (v.checklistTotal || v.checklist.length), 0);
     const porMarca = {};
     d.vencidos.filter(v => dentro(v.dataRetirada)).forEach(v => { const m = String(v.marcaNome || v.marca || 'Sem marca'); porMarca[m] = (porMarca[m] || 0) + (Number(v.qtd) || 0); });
     const marcas = (p.marcas || []).join(' · ') || 'Todas';
     const motivos = semVisita.sort((x, y) => y.data.localeCompare(x.data)).map(v => `<li>${dataBR(v.data)} · <b>${esc(v.lojaNome || 'Loja')}</b>: ${esc(v.motivo || 'sem motivo informado')}</li>`).join('');
     const marcasHtml = Object.entries(porMarca).map(([m, q]) => `${esc(m)}: ${q} un.`).join('<br>') || '—';
     return `<tr><td><b>${esc(nome)}</b><br><span class="sub">${esc(marcas)}</span></td>
-      <td class="c">${feitas} / ${previstas}</td><td class="c">${semVisita.length}</td><td class="c">${adiadas}</td><td>${marcasHtml}</td></tr>
-      ${motivos ? `<tr><td colspan="5"><ul class="motivos">${motivos}</ul></td></tr>` : ''}`;
+      <td class="c">${feitas} / ${previstas}</td><td class="c">${semVisita.length}</td><td class="c">${adiadas}</td><td class="c">${chk.length ? chkF + ' / ' + chkT : '—'}</td><td>${marcasHtml}</td></tr>
+      ${motivos ? `<tr><td colspan="6"><ul class="motivos">${motivos}</ul></td></tr>` : ''}`;
   }).join('');
   const porDia = [0, 0, 0, 0, 0, 0, 0];
   const nomesDia = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -139,8 +141,8 @@ async function baixarRelatorioEquipe(n) {
     td.c{text-align:center}.sub{color:#777;font-size:11px}ul.motivos{margin:4px 0 0;padding-left:18px;font-size:12px}</style></head><body>
     <h1>Relatório ${n === 7 ? 'semanal' : 'mensal'} da equipe</h1>
     <p class="sub">${esc((perfil && perfil.nome) || 'Agência')} · ${dataBR(ini)} a ${dataBR(hoje)} · gerado em ${new Date().toLocaleString('pt-BR')}</p>
-    <table><thead><tr><th>Promotor e marcas</th><th class="c">Visitas</th><th class="c">Sem visita</th><th class="c">Adiadas</th><th>Retirado por marca</th></tr></thead>
-    <tbody>${blocos || '<tr><td colspan="5">Nenhum promotor vinculado.</td></tr>'}</tbody></table>
+    <table><thead><tr><th>Promotor e marcas</th><th class="c">Visitas</th><th class="c">Sem visita</th><th class="c">Adiadas</th><th class="c">Checklist</th><th>Retirado por marca</th></tr></thead>
+    <tbody>${blocos || '<tr><td colspan="6">Nenhum promotor vinculado.</td></tr>'}</tbody></table>
     ${tabelaDias}
     </body></html>`;
   baixarArquivo(`Relatorio ${n === 7 ? 'semanal' : 'mensal'} ${hoje}.html`, html, 'text/html;charset=utf-8');
