@@ -226,6 +226,7 @@ atualizarFaixaConexao();
 
 let user = null, perfil = null, email = null, promotores = [], convites = [], atual = null, mes = new Date(), cache = {}, criando = false, busca = sessionStorage.getItem('agencia_busca') || '';
 let ultimoConviteLink = null;   // último link de convite por WhatsApp gerado nesta sessão
+let gerandoConviteWa = false;  // evita gerar o mesmo convite duas vezes com duplo clique
 let ultimoConviteWa = { nome: '', telefone: '' };   // valores digitados no convite por WhatsApp
 let filtroPromotor = 'todos';
 let painelFiltros = false;
@@ -519,12 +520,14 @@ const foneBR = (t) => {
 };
 async function gerarConviteWhatsapp(e) {
   e.preventDefault();
+  if (gerandoConviteWa) return;
   const fd = new FormData(e.target);
   const nome = String(fd.get('nome') || '').trim().slice(0, 60);
   const telefone = String(fd.get('telefone') || '').replace(/\D/g, '');
   ultimoConviteWa = { nome, telefone };
   if (nome.length < 2) return telaConvidar('Informe o nome do promotor (ao menos 2 letras).', '', 'whatsapp');
   if (telefone.length < 10 || telefone.length > 13) return telaConvidar('Informe um WhatsApp válido com DDD (10 a 13 dígitos).', '', 'whatsapp');
+  gerandoConviteWa = true;
   const codigo = codigoConvite();
   const url = 'https://promotor-ajudante.vercel.app/?convite=' + codigo;
   const agora = new Date(), expira = new Date(agora.getTime() + 15 * 86400000);
@@ -538,6 +541,7 @@ async function gerarConviteWhatsapp(e) {
     await carregarConvites();
     telaConvidar('', '', 'whatsapp');
   } catch (err) { console.error(err); telaConvidar('Não consegui gerar o link. Tente de novo.', '', 'whatsapp'); }
+  finally { gerandoConviteWa = false; }
 }
 function compartilharConvite(codigo) {
   const c = convites.find(x => x.codigo === codigo);
@@ -962,7 +966,7 @@ function telaConvites() {
     if (c.tipo === 'whatsapp') {
       return `<div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
       <span class="text-gray-200 text-sm">${esc(c.promotorNome || 'Promotor')} <span class="text-gray-500 text-xs">· ${esc(foneBR(c.telefone))}</span></span>
-      <span class="text-[10px] font-black uppercase ${cor}">${esc(st)}</span>${diasTxt}${st === 'pendente' ? `<button data-act="compartilhar-convite" data-codigo="${esc(c.codigo)}" class="ml-2 text-green-400 text-[10px] font-black uppercase">Compartilhar</button>` : ''}${st !== 'aceito' ? `<button data-act="remover-convite" data-codigo="${esc(c.codigo)}" class="ml-2 text-red-500 text-[10px] font-black uppercase">Remover</button>` : ''}</div>`;
+      <span class="text-[10px] font-black uppercase ${cor}">${esc(st)}</span>${diasTxt}${st === 'pendente' ? `<button data-act="compartilhar-convite" data-codigo="${esc(c.codigo)}" class="ml-2 text-green-400 text-[10px] font-black uppercase">Compartilhar</button>` : ''}<button data-act="remover-convite" data-codigo="${esc(c.codigo)}" class="ml-2 text-red-500 text-[10px] font-black uppercase">Remover</button></div>`;
     }
     return `<div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
       <span class="text-gray-200 text-sm">${esc(c.promotorEmail)}</span>
@@ -1067,7 +1071,7 @@ async function removerConvite(pe, codigo) {
       if (ultimoConviteLink && ultimoConviteLink.codigo === codigo) ultimoConviteLink = null;
       await carregarConvites();
       telaConvites();
-    } catch (err) { console.error(err); alert('Não consegui remover o convite.'); }
+    } catch (err) { console.error(err); alert('Não consegui remover o convite.' + (err && err.code ? ' Código: ' + err.code : '')); }
     return;
   }
   if (!(await confirmarTema(`Remover o convite enviado para ${pe}?`))) return;
