@@ -1359,6 +1359,15 @@ function telaConfig(sub) {
   else if (configSub === 'pagamentos') corpo = `${voltar}${titulo('Pagamentos')}
     <p class="text-gray-500 text-[11px] mb-4">Todas as cobranças da agência, da mais recente para a mais antiga.</p>
     ${listaPagamentos === null ? (pagamentosErro ? `<div class="text-center py-6"><div class="text-gray-400 text-xs">Não foi possível carregar os pagamentos.</div><button data-act="pagamentos-tentar" class="btn-line mt-3">Tentar novamente</button></div>` : '<div class="text-gray-500 text-xs py-6 text-center">Carregando pagamentos…</div>') : (listaPagamentos.length ? listaPagamentos.map(linhaPagamento).join('') : '<div class="text-gray-500 text-xs py-6 text-center">Nenhuma cobrança registrada.</div>')}`;
+  else if (configSub === 'validades') {
+    const filtradas = listaValidades === null ? null : listaValidades.filter(v => janelaValidades === 10 ? true : v.dias <= janelaValidades);
+    const resumo = listaValidades === null ? '' : (() => { const n = listaValidades.length, h = listaValidades.filter(v => v.dias === 0).length, a = listaValidades.filter(v => v.dias === 1).length; const partes = [`${n} produto${n === 1 ? '' : 's'} a vencer`]; if (h) partes.push(`${h} vence${h === 1 ? '' : 'm'} hoje`); if (a) partes.push(`${a} vence${a === 1 ? '' : 'm'} amanhã`); return `<p class="text-gray-400 text-xs mb-3">${partes.join(' · ')}</p>`; })();
+    const chip = (j, rotulo) => `<button data-act="validades-janela" data-janela="${j}" class="px-4 py-2 rounded-full text-[11px] font-black uppercase ${janelaValidades === j ? 'bg-amber-500 text-black' : 'text-gray-400 border border-gray-700'}">${rotulo}</button>`;
+    corpo = `${voltar}${titulo('Validades')}
+    <p class="text-gray-500 text-[11px] mb-2">Produtos a vencer da equipe, do mais urgente para o menos urgente.</p>
+    <p class="text-gray-500 text-[11px] mb-4">1–2 dias vermelho · 3–5 dias laranja · 6–10 dias branco.</p>
+    ${listaValidades === null ? (validadesErro ? `<div class="text-center py-6"><div class="text-gray-400 text-xs">Não foi possível carregar as validades.</div><button data-act="validades-tentar" class="btn-line mt-3">Tentar novamente</button></div>` : '<div class="text-gray-500 text-xs py-6 text-center">Carregando validades…</div>') : `${resumo}<div class="flex gap-2 mb-4">${chip(0, 'Hoje')}${chip(7, '7 dias')}${chip(10, '10 dias')}</div>${filtradas.length ? filtradas.map(linhaValidade).join('') : '<div class="text-gray-500 text-xs py-6 text-center">Nenhum produto vencendo neste período.</div>'}`}`;
+  }
   else if (configSub === 'pref') corpo = `${voltar}${titulo('Preferências e ajuda')}
     ${item('tema-alternar', 'Tema', localStorage.getItem('agencia_tema') === 'claro' ? 'Claro (toque para escuro)' : 'Escuro (toque para claro)')}
     ${item('texto-alternar', 'Tamanho do texto', grande ? 'Grande (toque para normal)' : 'Normal (toque para grande)')}
@@ -1373,6 +1382,7 @@ function telaConfig(sub) {
     ${grupo('equipe', 'Equipe', 'Equipe hoje, convites e marcas')}
     ${grupo('relatorios', 'Relatórios', 'Relatório semanal e backup')}
     ${grupo('pagamentos', 'Pagamentos', 'Histórico de cobranças: Pix, cartão e status')}
+    ${grupo('validades', 'Validades', 'Produtos a vencer da equipe: promotor, loja, marca e dias restantes')}
     ${grupo('pref', 'Preferências e ajuda', 'Texto, contraste, lista, aplicativo e suporte')}
     <button data-act="sair" class="w-full py-4 rounded-xl border border-red-900/50 text-[10px] font-black uppercase text-red-500 mt-6">Sair da conta</button>
     <p class="text-center text-[10px] text-gray-600 mt-6">Agência · ${VERSAO_AGENCIA}</p>`;
@@ -1380,6 +1390,7 @@ function telaConfig(sub) {
   ligarForm('f-agenda', salvarAgenda);
   ligarForm('f-nome-exibido', salvarNomeExibido);
   if (configSub === 'pagamentos' && listaPagamentos === null && !pagamentosErro) carregarPagamentos();
+  if (configSub === 'validades' && listaValidades === null && !validadesErro) carregarValidades();
 }
 
 // ---------- Histórico de pagamentos ----------
@@ -1389,6 +1400,7 @@ function telaConfig(sub) {
 // mensais vivem na subcoleção cobrancas/{id}/pagamentos ({valor, pagoEm}) e
 // entram como linhas "Renovação mensal".
 let listaPagamentos = null, pagamentosErro = false;
+let listaValidades = null, validadesErro = false, janelaValidades = 10;
 function metodoPagamento(c) {
   if (c.metodo === 'pix') return 'Pix';
   if (c.plano === 'mensal') return 'Cartão';
@@ -1423,6 +1435,35 @@ async function carregarPagamentos() {
     listaPagamentos = lista; pagamentosErro = false;
   } catch (e) { pagamentosErro = true; }
   if (telaAtual === 'config' && configSub === 'pagamentos') telaConfig('pagamentos');
+}
+
+// ---------- Painel de validades da equipe ----------
+const diasRestantes = (iso) => { const a = new Date(isoLocal(new Date()) + 'T00:00:00'), b = new Date(iso + 'T00:00:00'); return Math.round((b - a) / 86400000); };
+const linhaValidade = (v) => {
+  const cor = v.dias <= 2 ? 'text-red-400 border-red-500' : v.dias <= 5 ? 'text-amber-500 border-amber-500' : 'text-white border-gray-400';
+  const selo = v.dias === 0 ? 'HOJE' : v.dias === 1 ? '1 DIA' : v.dias + ' DIAS';
+  return `<div class="card p-4 mb-3"><div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="text-white font-black text-sm truncate">${esc(v.nome)}</div><div class="text-gray-500 text-[11px] mt-1">${esc(v.marca.toUpperCase())} · ${esc(v.loja)}</div><div class="text-gray-400 text-[11px] mt-1">${esc(v.promotor)} · vence ${dataBR(v.data)}</div></div><span class="shrink-0 px-2 py-1 rounded-lg border text-[10px] font-black whitespace-nowrap ${cor}">${selo}</span></div></div>`;
+};
+async function carregarValidades() {
+  try {
+    const itens = [];
+    for (const p of promotores) {
+      try {
+        const d = await dadosComRetry(p.uid);
+        const nomeLoja = (id) => (d.lojas.find(l => l.id === id) || {}).nome || '';
+        d.produtos.forEach(x => {
+          const iso = typeof x.data === 'string' ? x.data.slice(0, 10) : (x.data && x.data.toDate ? isoLocal(dataDe(x.data)) : null);
+          if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
+          const dias = diasRestantes(iso);
+          if (dias < 0 || dias > 10) return;
+          itens.push({ nome: x.nome || 'Produto', marca: String(x.marcaNome || x.marca || 'Sem marca'), loja: nomeLoja(x.lojaId) || x.lojaNome || 'Loja', promotor: p.apelido || p.nome || 'Promotor', data: iso, dias });
+        });
+      } catch (e) { console.error(e); }
+    }
+    itens.sort((a, b) => a.dias - b.dias || a.data.localeCompare(b.data) || a.nome.localeCompare(b.nome, 'pt-BR'));
+    listaValidades = itens; validadesErro = false;
+  } catch (e) { console.error(e); validadesErro = true; }
+  if (telaAtual === 'config' && configSub === 'validades') telaConfig('validades');
 }
 
 // ---------- Plano de assinatura (cobrança real: anual Pix ou mensal no cartão) ----------
@@ -1940,6 +1981,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'sol-recusar') responderSolicitacao(b.dataset.id, 'recusada');
   else if (act === 'config-sub') telaConfig(b.dataset.sub);
   else if (act === 'pagamentos-tentar') { listaPagamentos = null; pagamentosErro = false; telaConfig('pagamentos'); }
+  else if (act === 'validades-tentar') { listaValidades = null; validadesErro = false; telaConfig('validades'); }
+  else if (act === 'validades-janela') { janelaValidades = Number(b.dataset.janela); telaConfig('validades'); }
   else if (act === 'equipe-hoje') { promotores.forEach(p => delete cache[p.uid]); telaEquipeHoje(); }
   else if (act === 'convites') telaConvites();
   else if (act === 'reenviar-expirados') reenviarExpirados();
