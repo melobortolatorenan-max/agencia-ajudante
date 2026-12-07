@@ -100,13 +100,15 @@ async function dadosDaEquipe() {
   return out;
 }
 
-async function baixarRelatorioSemanal() {
-  if (!ultimaLiberacao()) return alert('O relatório semanal ainda não está disponível. Próxima liberação: ' + fmtQuando(proximaLiberacao()));
-  const hoje = isoLocal(new Date()), ini = isoLocal(new Date(Date.now() - 6 * 86400000));
+async function baixarRelatorioSemanal() { return baixarRelatorioEquipe(7); }
+async function baixarRelatorioMensal() { return baixarRelatorioEquipe(30); }
+async function baixarRelatorioEquipe(n) {
+  if (n === 7 && !ultimaLiberacao()) return alert('O relatório semanal ainda não está disponível. Próxima liberação: ' + fmtQuando(proximaLiberacao()));
+  const hoje = isoLocal(new Date()), ini = isoLocal(new Date(Date.now() - (n - 1) * 86400000));
   const dentro = (iso) => !!iso && iso >= ini && iso <= hoje;
   const equipe = await dadosDaEquipe();
   const blocos = equipe.filter(e => e.d).map(({ d, nome, p }) => {
-    const sem = resumoDias(d, 7);
+    const sem = resumoDias(d, n);
     const previstas = sem.reduce((t, s) => t + s.previstas, 0), feitas = sem.reduce((t, s) => t + s.feitas, 0);
     const semVisita = d.visitas.filter(v => dentro(v.data) && v.semVisita && !v.adiadaPara);
     const adiadas = d.visitas.filter(v => dentro(v.data) && v.adiadaPara).length;
@@ -131,17 +133,17 @@ async function baixarRelatorioSemanal() {
   });
   const tabelaDias = `<h2 style="color:#b45309;font-size:14px;margin:22px 0 6px">Lojas atendidas por dia da semana</h2>
     <table><thead><tr>${nomesDia.map(n => `<th class="c">${n}</th>`).join('')}</tr></thead><tbody><tr>${porDia.map(q => `<td class="c">${q}</td>`).join('')}</tr></tbody></table>`;
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Relatório semanal ${dataBR(ini)} a ${dataBR(hoje)}</title>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Relatório ${n === 7 ? 'semanal' : 'mensal'} ${dataBR(ini)} a ${dataBR(hoje)}</title>
     <style>body{font-family:Arial,sans-serif;color:#111;padding:24px}h1{color:#b45309;font-size:20px;margin:0}p.sub{color:#555;margin:4px 0 16px}
     table{width:100%;border-collapse:collapse;font-size:13px}th{background:#f59e0b;color:#111;text-align:left;padding:8px}td{border-bottom:1px solid #ddd;padding:8px;vertical-align:top}
     td.c{text-align:center}.sub{color:#777;font-size:11px}ul.motivos{margin:4px 0 0;padding-left:18px;font-size:12px}</style></head><body>
-    <h1>Relatório semanal da equipe</h1>
+    <h1>Relatório ${n === 7 ? 'semanal' : 'mensal'} da equipe</h1>
     <p class="sub">${esc((perfil && perfil.nome) || 'Agência')} · ${dataBR(ini)} a ${dataBR(hoje)} · gerado em ${new Date().toLocaleString('pt-BR')}</p>
     <table><thead><tr><th>Promotor e marcas</th><th class="c">Visitas</th><th class="c">Sem visita</th><th class="c">Adiadas</th><th>Retirado por marca</th></tr></thead>
     <tbody>${blocos || '<tr><td colspan="5">Nenhum promotor vinculado.</td></tr>'}</tbody></table>
     ${tabelaDias}
     </body></html>`;
-  baixarArquivo(`Relatorio semanal ${hoje}.html`, html, 'text/html;charset=utf-8');
+  baixarArquivo(`Relatorio ${n === 7 ? 'semanal' : 'mensal'} ${hoje}.html`, html, 'text/html;charset=utf-8');
 }
 
 async function baixarPlanilhaEquipe() {
@@ -573,7 +575,11 @@ async function carregarResumo() {
       const saidas = d.vencidos.filter(v => v.dataRetirada === hoje).reduce((t, v) => t + (Number(v.qtd) || 0), 0);
       const semana = resumoDias(d, 7);
       const semF = semana.reduce((t, s) => t + s.feitas, 0), semP = semana.reduce((t, s) => t + s.previstas, 0);
-      const r = { p, ok: true, previstas, feitas, semVisita, adiadas, motivos, saidas, semF, semP };
+      const mes = resumoDias(d, 30);
+      const mesF = mes.reduce((t, s) => t + s.feitas, 0), mesP = mes.reduce((t, s) => t + s.previstas, 0);
+      const trim = resumoDias(d, 90);
+      const triF = trim.reduce((t, s) => t + s.feitas, 0), triP = trim.reduce((t, s) => t + s.previstas, 0);
+      const r = { p, ok: true, previstas, feitas, semVisita, adiadas, motivos, saidas, semF, semP, mesF, mesP, triF, triP, pont7: pontualidadeDias(semana), pont30: pontualidadeDias(mes), pont90: pontualidadeDias(trim) };
       resultados.push(r); renderResumoTabela(ordenar(resultados), hoje);
       return r;
     } catch (e) { console.error(e); const r = { p, ok: false }; resultados.push(r); renderResumoTabela(ordenar(resultados), hoje); return r; }
@@ -609,7 +615,7 @@ function renderResumoTabela(ordenados, hoje) {
   }).join('');
   const T = ordenados.filter(l => l.ok).reduce((t, l) => ({ f: t.f + l.feitas, p: t.p + l.previstas, s: t.s + l.semVisita, a: t.a + l.adiadas, u: t.u + l.saidas }), { f: 0, p: 0, s: 0, a: 0, u: 0 });
   const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  const rank = rankingDe(ordenados);
+  const rank = rankingDe(ordenados, janelaRanking);
   box.innerHTML = `<div class="card overflow-hidden mb-4">
     <div class="px-4 pt-4 pb-3 flex items-end justify-between border-b border-amber-500/30">
       <div><div class="text-[9px] text-gray-500 font-black uppercase">Andamento do dia</div><div class="text-amber-500 font-black italic uppercase text-xl">${dataBR(hoje)}</div></div>
@@ -632,10 +638,10 @@ function renderResumoTabela(ordenados, hoje) {
     </div>
   </div>
   <div class="card p-4">
-    <div class="text-[9px] text-gray-500 font-black uppercase mb-3">Ranking · últimos 7 dias</div>
+    <div class="flex items-center justify-between mb-3"><div class="text-[9px] text-gray-500 font-black uppercase">Ranking · últimos ${janelaRanking} dias</div><div class="flex gap-1">${[7, 30, 90].map(n => `<button data-act="janela-ranking" data-dias="${n}" class="px-2 py-1 rounded-lg text-[10px] font-black ${janelaRanking === n ? 'bg-amber-500 text-black' : 'border border-gray-700 text-gray-400'}">${n}d</button>`).join('')}</div></div>
     ${rank.map((r, i) => `<div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
       <span class="text-gray-200 text-sm"><span class="font-black ${i === 0 ? 'text-yellow-400' : i === 1 ? 'text-gray-300' : i === 2 ? 'text-orange-400' : 'text-amber-500'}">${i + 1}º</span> ${esc(r.nome)}</span>
-      <span class="text-xs"><span class="text-amber-500 font-black">${r.pct}%</span> <span class="text-gray-500">${r.f} de ${r.p} · média ${(r.f / 7).toFixed(1)}/dia</span></span>
+      <span class="text-xs"><span class="text-amber-500 font-black">${r.pct}%</span> <span class="text-gray-500">${r.f} de ${r.p} · média ${(r.f / janelaRanking).toFixed(1)}/dia · pont. ${r.pont}%</span></span>
     </div>`).join('') || '<div class="text-gray-500 text-xs">Sem dados na semana.</div>'}
   </div>`;
   if (window.lucide) lucide.createIcons();
@@ -873,6 +879,12 @@ function telaConvites() {
 
 // ---------- apoio: dias, ranking, marcas e PDF ----------
 let ultimoResumo = null;
+let janelaRanking = 7;
+// Pontualidade na janela: % das lojas previstas visitadas no próprio dia (sem adiar)
+function pontualidadeDias(arr) {
+  const po = arr.reduce((t, s) => t + (s.previstasOrig || 0), 0), nd = arr.reduce((t, s) => t + (s.noDia || 0), 0);
+  return po ? Math.round(nd / po * 100) : 0;
+}
 
 // Visitas previstas e feitas dos últimos n dias
 function resumoDias(d, n) {
@@ -885,17 +897,21 @@ function resumoDias(d, n) {
       ...d.visitas.filter(v => v.extra && v.data === iso).map(v => v.lojaId),
     ]).size;
     const feitas = new Set(d.visitas.filter(v => v.data === iso && !v.semVisita && !v.extra).map(v => v.lojaId)).size;
-    out.push({ iso, previstas, feitas });
+    const previstasOrig = new Set(d.lojas.filter(l => diasDaLoja(l).includes(w)).map(l => l.id)).size;
+    const noDia = new Set(d.visitas.filter(v => v.data === iso && !v.semVisita && !v.extra && d.lojas.some(l => l.id === v.lojaId && diasDaLoja(l).includes(w))).map(v => v.lojaId)).size;
+    out.push({ iso, previstas, feitas, previstasOrig, noDia });
   }
   return out;
 }
 
-// Ranking da semana por percentual de cumprimento
-function rankingDe(ordenados) {
+// Ranking por percentual de cumprimento na janela (7/30/90 dias) + pontualidade
+function rankingDe(ordenados, dias = janelaRanking) {
+  const campos = dias === 30 ? ['mesF', 'mesP', 'pont30'] : dias === 90 ? ['triF', 'triP', 'pont90'] : ['semF', 'semP', 'pont7'];
   return ordenados.filter(l => l.ok).map(l => ({
     nome: l.p.apelido || l.p.nome || 'Promotor',
-    f: l.semF, p: l.semP,
-    pct: l.semP ? Math.round(l.semF / l.semP * 100) : 0,
+    f: l[campos[0]] || 0, p: l[campos[1]] || 0,
+    pont: l[campos[2]] || 0,
+    pct: l[campos[1]] ? Math.round((l[campos[0]] || 0) / l[campos[1]] * 100) : 0,
   })).sort((x, y) => y.pct - x.pct || y.f - x.f);
 }
 
@@ -955,7 +971,7 @@ function imprimirEquipe() {
   const ok = ordenados.filter(l => l.ok);
   const T = ok.reduce((t, l) => ({ f: t.f + l.feitas, p: t.p + l.previstas, s: t.s + l.semVisita, a: t.a + l.adiadas, u: t.u + l.saidas }), { f: 0, p: 0, s: 0, a: 0, u: 0 });
   const linhas = ok.map(l => `<tr><td>${esc(l.p.apelido || l.p.nome || 'Promotor')}</td><td style="text-align:center">${l.feitas} / ${l.previstas}</td><td style="text-align:center">${l.semVisita}</td><td style="text-align:center">${l.adiadas}</td><td style="text-align:right">${l.saidas} un.</td></tr>`).join('');
-  const rank = rankingDe(ordenados).map((r, i) => `<tr><td>${i + 1}º ${esc(r.nome)}</td><td style="text-align:center">${r.f} de ${r.p}</td><td style="text-align:right">${r.pct}%</td></tr>`).join('');
+  const rank = rankingDe(ordenados, janelaRanking).map((r, i) => `<tr><td>${i + 1}º ${esc(r.nome)}</td><td style="text-align:center">${r.f} de ${r.p}</td><td style="text-align:center">${r.pont}%</td><td style="text-align:right">${r.pct}%</td></tr>`).join('');
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Equipe ${dataBR(hoje)}</title>
     <style>body{font-family:Arial,sans-serif;color:#111;padding:20px}h1{font-size:18px;margin:0 0 4px;color:#b45309}h2{font-size:13px;margin:22px 0 6px;color:#b45309;text-transform:uppercase}
     p{font-size:12px;color:#555;margin:0}table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left}
@@ -964,8 +980,8 @@ function imprimirEquipe() {
     <table><thead><tr><th>Promotor</th><th style="text-align:center">Visitas</th><th style="text-align:center">Sem visita</th><th style="text-align:center">Adiadas</th><th style="text-align:right">Retirado</th></tr></thead>
     <tbody>${linhas || '<tr><td colspan="5">Nenhum promotor.</td></tr>'}</tbody>
     <tfoot><tr><td>Total</td><td style="text-align:center">${T.f} / ${T.p}</td><td style="text-align:center">${T.s}</td><td style="text-align:center">${T.a}</td><td style="text-align:right">${T.u} un.</td></tr></tfoot></table>
-    <h2>Ranking · últimos 7 dias</h2>
-    <table><thead><tr><th>Promotor</th><th style="text-align:center">Visitas</th><th style="text-align:right">Cumprimento</th></tr></thead><tbody>${rank || '<tr><td colspan="3">Sem dados.</td></tr>'}</tbody></table>
+    <h2>Ranking · últimos ${janelaRanking} dias</h2>
+    <table><thead><tr><th>Promotor</th><th style="text-align:center">Visitas</th><th style="text-align:center">Pontualidade</th><th style="text-align:right">Cumprimento</th></tr></thead><tbody>${rank || '<tr><td colspan="4">Sem dados.</td></tr>'}</tbody></table>
     </body></html>`;
   const j = window.open('', '_blank');
   if (!j) return alert('Permita abrir janelas para gerar o PDF.');
@@ -1335,6 +1351,7 @@ function telaConfig(sub) {
       <p class="text-[11px] text-gray-400 mt-3">${ultimaLiberacao() ? 'Disponível desde ' + fmtQuando(ultimaLiberacao()) + '.' : 'Ainda não liberado.'}<br>Próxima liberação: <b class="text-gray-200">${fmtQuando(proximaLiberacao())}</b></p>
     </div>
     <button data-act="rel-semanal" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Relatório semanal</div><div class="text-gray-500 text-[11px] mt-1">Últimos 7 dias da equipe, com motivos e adiadas · baixar em HTML</div></button>
+    <button data-act="rel-mensal" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Relatório mensal</div><div class="text-gray-500 text-[11px] mt-1">Últimos 30 dias da equipe, com motivos e adiadas · baixar em HTML</div></button>
     <button data-act="rel-planilha" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Planilha da equipe</div><div class="text-gray-500 text-[11px] mt-1">Visitas e vencidos retirados de todos os promotores · baixar em CSV</div></button>
     <button data-act="rel-informativos" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Informativos</div><div class="text-gray-500 text-[11px] mt-1">Histórico de informativos enviados aos promotores · baixar em TXT</div></button>`;
   else if (configSub === 'pref') corpo = `${voltar}${titulo('Preferências e ajuda')}
@@ -1863,6 +1880,8 @@ document.addEventListener('click', async (e) => {
   else if (act === 'config') telaConfig('');
   else if (act === 'solicitacoes') telaSolicitacoes();
   else if (act === 'rel-semanal') baixarRelatorioSemanal();
+  else if (act === 'rel-mensal') baixarRelatorioMensal();
+  else if (act === 'janela-ranking') { janelaRanking = Number(b.dataset.dias || 7); if (ultimoResumo) renderResumoTabela(ultimoResumo.ordenados, ultimoResumo.hoje); }
   else if (act === 'rel-planilha') baixarPlanilhaEquipe();
   else if (act === 'rel-informativos') baixarInformativos();
   else if (act === 'ativar-notif') ativarNotificacoes();
