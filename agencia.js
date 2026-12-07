@@ -1451,12 +1451,13 @@ async function carregarValidades() {
       try {
         const d = await dadosComRetry(p.uid);
         const nomeLoja = (id) => (d.lojas.find(l => l.id === id) || {}).nome || '';
+        const nomeMarca = (lojaId, marcaId) => { const l = d.lojas.find(x => x.id === lojaId); if (!l) return null; const m = (l.marcas || []).find(x => x.id === marcaId); if (m) return m.nome; if ((l.marcas || []).length === 1) return l.marcas[0].nome; return null; };
         d.produtos.forEach(x => {
           const iso = typeof x.data === 'string' ? x.data.slice(0, 10) : (x.data && x.data.toDate ? isoLocal(dataDe(x.data)) : null);
           if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return;
           const dias = diasRestantes(iso);
           if (dias < 0 || dias > 10) return;
-          itens.push({ nome: x.nome || 'Produto', marca: String(x.marcaNome || x.marca || 'Sem marca'), loja: nomeLoja(x.lojaId) || x.lojaNome || 'Loja', promotor: p.apelido || p.nome || 'Promotor', data: iso, dias });
+          itens.push({ nome: x.nome || 'Produto', marca: String(x.marcaNome || x.marca || nomeMarca(x.lojaId, x.marcaId) || 'Sem marca'), loja: nomeLoja(x.lojaId) || x.lojaNome || 'Loja', promotor: p.apelido || p.nome || 'Promotor', data: iso, dias });
         });
       } catch (e) { console.error(e); }
     }
