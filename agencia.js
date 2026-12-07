@@ -616,7 +616,7 @@ function telaPrincipal() {
   const marcasTopo = $('#marcas-topo'); if (marcasTopo) marcasTopo.innerHTML = marcasAgencia().map(m => logosMarcas()[m] ? `<img src="${logosMarcas()[m]}" alt="${esc(m)}" class="inline-block h-6 w-auto mr-3 align-middle">` : `<span class="mr-3">${esc(m)}</span>`).join('');
   atual = null;
   tela(`
-    ${('Notification' in window) && Notification.permission !== 'granted' ? `<button data-act="ativar-notif" class="card p-4 mb-4 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Ativar notificações</div><div class="text-gray-500 text-[11px] mt-1">Receba aviso no celular quando um promotor pedir aprovação</div></button>` : ''}
+    ${('Notification' in window) && Notification.permission !== 'granted' ? `<button data-act="ativar-notif" class="card p-4 mb-4 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Ativar notificações</div><div class="text-gray-500 text-[11px] mt-1">Receba aviso no celular quando um promotor pedir aprovação ou concluir a rota</div></button>` : ''}
     ${solicitacoesAg.length ? `<button data-act="solicitacoes" class="card p-4 mb-4 w-full text-left block" style="border:1px solid rgba(245,158,11,0.6)"><div class="text-amber-500 font-black italic uppercase text-sm">Solicitações pendentes · ${solicitacoesAg.length}</div><div class="text-gray-400 text-[11px] mt-1">Sem visita, adiar visita ou dias de visita aguardando sua aprovação</div></button>` : ''}
     <div id="contagem-equipe" class="text-xs text-gray-500 mb-3"></div>
     ${ultimaLiberacao() ? '<button data-act="config-sub" data-sub="relatorios" class="card p-4 mb-4 w-full text-left block" style="border:1px solid rgba(245,158,11,0.6)"><div class="text-amber-500 font-black italic uppercase text-sm">Relatório semanal disponível</div><div class="text-gray-500 text-[11px] mt-1">Toque para baixar</div></button>' : ''}
@@ -667,7 +667,10 @@ async function carregarResumo() {
       const mesF = mes.reduce((t, s) => t + s.feitas, 0), mesP = mes.reduce((t, s) => t + s.previstas, 0);
       const trim = resumoDias(d, 90);
       const triF = trim.reduce((t, s) => t + s.feitas, 0), triP = trim.reduce((t, s) => t + s.previstas, 0);
-      const r = { p, ok: true, previstas, feitas, semVisita, adiadas, motivos, saidas, semF, semP, mesF, mesP, triF, triP, pont7: pontualidadeDias(semana), pont30: pontualidadeDias(mes), pont90: pontualidadeDias(trim) };
+      // Registro da rota concluída do dia (o selo lê este doc; sem ele não há selo)
+      const rcSnap = await getDoc(doc(db, 'rotasConcluidas', p.uid + '_' + hoje)).catch(() => null);
+      const rotaConcluida = (rcSnap && rcSnap.exists()) ? { hora: rcSnap.data().hora || '', total: rcSnap.data().total || 0, feitas: rcSnap.data().feitas || 0 } : null;
+      const r = { p, ok: true, previstas, feitas, semVisita, adiadas, motivos, saidas, semF, semP, mesF, mesP, triF, triP, rotaConcluida, pont7: pontualidadeDias(semana), pont30: pontualidadeDias(mes), pont90: pontualidadeDias(trim) };
       resultados.push(r); renderResumoTabela(ordenar(resultados), hoje);
       return r;
     } catch (e) { console.error(e); const r = { p, ok: false }; resultados.push(r); renderResumoTabela(ordenar(resultados), hoje); return r; }
@@ -692,9 +695,11 @@ function renderResumoTabela(ordenados, hoje) {
     const zebra = i % 2 ? 'bg-black/30' : '';
     if (!l.ok) return `<tr data-act="relatorio" data-uid="${esc(l.p.uid)}" class="${zebra} border-t border-gray-800 cursor-pointer"><td class="px-4 py-3 text-white font-bold">${nome}</td><td colspan="4" class="px-2 py-3 text-red-400 text-xs">Erro ao carregar</td></tr>`;
     const [txt, cls, icone] = situacao(l);
+    // Selo verde da rota concluída: só com o registro do dia E a rota ainda completa no ao vivo
+    const seloRota = (l.rotaConcluida && txt === 'Concluído') ? `<span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md border border-green-500/60 text-green-400 text-[9px] font-black uppercase whitespace-nowrap">✓ Rota concluída às ${esc(l.rotaConcluida.hora)}</span>` : '';
     const pct = l.previstas ? Math.min(100, Math.round(resolvidas(l) / l.previstas * 100)) : 0;
     return `<tr data-act="relatorio" data-uid="${esc(l.p.uid)}" class="${zebra} border-t border-gray-800 cursor-pointer">
-      <td class="px-2 py-3 align-top"><div class="text-white font-bold leading-tight break-words">${nome}</div><span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md border text-[9px] font-black uppercase whitespace-nowrap ${cls}"><i data-lucide="${icone}" class="w-3 h-3"></i>${txt}</span>${l.motivos.map(m => `<div class="text-[10px] text-gray-400 mt-1 leading-tight break-words max-w-[9rem]"><span class="text-gray-500">${esc(m.loja || 'Loja')}:</span> <span class="text-gray-200">${esc(m.motivo || 'sem motivo')}</span></div>`).join('')}</td>
+      <td class="px-2 py-3 align-top"><div class="text-white font-bold leading-tight break-words">${nome}</div><span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md border text-[9px] font-black uppercase whitespace-nowrap ${cls}"><i data-lucide="${icone}" class="w-3 h-3"></i>${txt}</span>${seloRota}${l.motivos.map(m => `<div class="text-[10px] text-gray-400 mt-1 leading-tight break-words max-w-[9rem]"><span class="text-gray-500">${esc(m.loja || 'Loja')}:</span> <span class="text-gray-200">${esc(m.motivo || 'sem motivo')}</span></div>`).join('')}</td>
       <td class="px-2 py-3 text-center"><div class="text-amber-500 font-black">${l.feitas}<span class="text-gray-500 font-bold"> / ${l.previstas}</span></div><div class="h-1.5 w-16 mx-auto mt-1 rounded bg-gray-800 overflow-hidden"><div class="h-1.5 bg-amber-500" style="width:${pct}%"></div></div></td>
       <td class="px-2 py-3 text-center font-black ${l.semVisita ? 'text-red-400' : 'text-gray-600'}">${l.semVisita}</td>
       <td class="px-2 py-3 text-center font-black ${l.adiadas ? 'text-amber-500' : 'text-gray-600'}">${l.adiadas}</td>
@@ -704,7 +709,10 @@ function renderResumoTabela(ordenados, hoje) {
   const T = ordenados.filter(l => l.ok).reduce((t, l) => ({ f: t.f + l.feitas, p: t.p + l.previstas, s: t.s + l.semVisita, a: t.a + l.adiadas, u: t.u + l.saidas }), { f: 0, p: 0, s: 0, a: 0, u: 0 });
   const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const rank = rankingDe(ordenados, janelaRanking);
-  box.innerHTML = `<div class="card overflow-hidden mb-4">
+  // Aviso da rota concluída no topo de Equipe Hoje (a mais recente do dia, se ainda completa)
+  const concluidas = ordenados.filter(l => l.ok && l.rotaConcluida && situacao(l)[0] === 'Concluído').sort((a, b) => (b.rotaConcluida.hora || '').localeCompare(a.rotaConcluida.hora || ''));
+  const avisoRota = concluidas.length ? (() => { const c = concluidas[0]; return `<div class="card p-4 mb-4" style="border:1px solid #22c55e"><div class="text-green-400 text-[10px] font-black uppercase">✓ Agência Ajudante · ${esc(c.rotaConcluida.hora)}</div><div class="text-white font-black text-lg">Rota concluída</div><div class="text-gray-300 text-xs">${esc(c.p.apelido || c.p.nome || 'Promotor')} concluiu a rota de hoje</div><div class="text-gray-300 text-xs">${c.rotaConcluida.feitas} de ${c.rotaConcluida.total} lojas</div></div>`; })() : '';
+  box.innerHTML = `${avisoRota}<div class="card overflow-hidden mb-4">
     <div class="px-4 pt-4 pb-3 flex items-end justify-between border-b border-amber-500/30">
       <div><div class="text-[9px] text-gray-500 font-black uppercase">Andamento do dia</div><div class="text-amber-500 font-black italic uppercase text-xl">${dataBR(hoje)}</div></div>
       <div class="text-[10px] text-gray-500">Atualizado ${hora}</div>
@@ -1478,7 +1486,7 @@ function telaConfig(sub) {
     ${item('texto-alternar', 'Tamanho do texto', grande ? 'Grande (toque para normal)' : 'Normal (toque para grande)')}
     ${item('contraste-alternar', 'Alto contraste', contraste ? 'Ligado (toque para desligar)' : 'Desligado (toque para ligar)')}
     ${item('compacta-alternar', 'Lista compacta', compacta ? 'Ligada (toque para desligar)' : 'Desligada (toque para ligar)')}
-    ${item('ativar-notif', 'Notificações no celular', 'Receber aviso quando um promotor pedir aprovação')}
+    ${item('ativar-notif', 'Notificações no celular', 'Receber aviso quando um promotor pedir aprovação ou concluir a rota')}
     ${item('instalar', 'Aplicativo', 'Como instalar na tela inicial do celular')}
     <a href="mailto:melobortolato.renan@gmail.com?subject=Agência%20-%20Promotor%20Ajudante" class="card p-4 mb-3 block"><div class="text-white font-black italic uppercase text-sm">Central de atendimento</div><div class="text-gray-500 text-[11px] mt-1">Fale com a Melo Staff por e-mail</div></a>
     ${item('termos', 'Termos de uso', 'Regras de uso do aplicativo')}
