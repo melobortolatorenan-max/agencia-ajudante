@@ -662,16 +662,18 @@ function renderListaPromotores() {
     });
   const cont = $('#contagem-busca'); if (cont) cont.textContent = (busca || filtroPromotor !== 'todos') ? `${ordenados.length} ${ordenados.length === 1 ? 'resultado' : 'resultados'}` : '';
   box.innerHTML = ordenados.map(p => `
-    <div class="card p-4 mb-3 flex items-center gap-2 ${semAgendaHoje(p.uid) ? 'opacity-60' : ''}" data-act="relatorio" data-uid="${esc(p.uid)}">
-      <button data-act="relatorio" data-uid="${esc(p.uid)}" class="flex-1 text-left">
-        <div class="text-white font-black italic uppercase text-sm">${esc(p.apelido || p.nome || 'Promotor')}</div>
+    <div class="card p-4 mb-3 flex flex-col gap-2 ${semAgendaHoje(p.uid) ? 'opacity-60' : ''}" data-act="relatorio" data-uid="${esc(p.uid)}">
+      <button data-act="relatorio" data-uid="${esc(p.uid)}" class="w-full text-left">
+        <div class="text-white font-black italic uppercase text-sm truncate">${esc(p.apelido || p.nome || 'Promotor')}</div>
         <div class="text-[11px] mt-1">${(p.marcas || []).length ? (p.marcas || []).map((m, i) => logosMarcas()[m] ? `<img src="${logosMarcas()[m]}" alt="${esc(m)}" class="inline-block h-5 w-auto mr-2 align-middle">` : `<span style="color:${CORES_MARCA[(norm(m).length + i) % CORES_MARCA.length]}">${esc(m)}</span>`).join(' ') : '<span class="text-gray-500">Todas as marcas</span>'}</div>
       </button>
+      <div class="flex items-center justify-center gap-1">
       <button data-act="fixar" data-uid="${esc(p.uid)}" class="p-2 text-amber-500 flex flex-col items-center gap-0.5" aria-label="Fixar no topo" title="Fixar no topo"><i data-lucide="pin" class="w-4 h-4"></i><span class="text-[8px] font-bold uppercase leading-none">Fixar</span></button>
       <button data-act="marcas-promotor" data-uid="${esc(p.uid)}" class="p-2 text-amber-500 flex flex-col items-center gap-0.5" aria-label="Marcas do promotor" title="Marcas do promotor"><i data-lucide="tags" class="w-4 h-4"></i><span class="text-[8px] font-bold uppercase leading-none">Marcas</span></button>
       <button data-act="renomear" data-uid="${esc(p.uid)}" class="p-2 text-amber-500 flex flex-col items-center gap-0.5" aria-label="Alterar nome" title="Alterar nome"><i data-lucide="pencil" class="w-4 h-4"></i><span class="text-[8px] font-bold uppercase leading-none">Renomear</span></button>
       <button data-act="planilha" data-uid="${esc(p.uid)}" class="p-2 text-amber-500 flex flex-col items-center gap-0.5" aria-label="Baixar planilha" title="Baixar planilha"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span class="text-[8px] font-bold uppercase leading-none">Planilha</span></button>
       <button data-act="remover" data-uid="${esc(p.uid)}" class="p-2 text-red-500 flex flex-col items-center gap-0.5" aria-label="Remover promotor" title="Remover promotor"><i data-lucide="x" class="w-4 h-4"></i><span class="text-[8px] font-bold uppercase leading-none">Remover</span></button>
+      </div>
     </div>`).join('');
   if (window.lucide) lucide.createIcons();
 }
