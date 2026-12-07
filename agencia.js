@@ -101,7 +101,82 @@ async function dadosDaEquipe() {
 }
 
 async function baixarRelatorioSemanal() { return baixarRelatorioEquipe(7); }
-async function baixarRelatorioMensal() { return baixarRelatorioEquipe(30); }
+async function baixarRelatorioMensal() { return baixarRelatorioMensalPDF(); }
+// Relatório mensal em PDF de verdade (mesmo conteúdo do HTML): gerado no app com jsPDF.
+// Se a biblioteca não carregou (sem internet), baixa em HTML como antes.
+async function baixarRelatorioMensalPDF() {
+  if (!(window.jspdf && window.jspdf.jsPDF)) return baixarRelatorioEquipe(30);
+  try {
+    const n = 30;
+    const hoje = isoLocal(new Date()), ini = isoLocal(new Date(Date.now() - (n - 1) * 86400000));
+    const dentro = (iso) => !!iso && iso >= ini && iso <= hoje;
+    const equipe = await dadosDaEquipe();
+    const linhas = [];
+    equipe.filter(e => e.d).forEach(({ d, nome, p }) => {
+      const sem = resumoDias(d, n);
+      const previstas = sem.reduce((t, s) => t + s.previstas, 0), feitas = sem.reduce((t, s) => t + s.feitas, 0);
+      const semVisita = d.visitas.filter(v => dentro(v.data) && v.semVisita && !v.adiadaPara);
+      const adiadas = d.visitas.filter(v => dentro(v.data) && v.adiadaPara).length;
+      const chk = d.visitas.filter(v => dentro(v.data) && Array.isArray(v.checklist));
+      const chkF = chk.reduce((t, v) => t + v.checklist.length, 0), chkT = chk.reduce((t, v) => t + (v.checklistTotal || v.checklist.length), 0);
+      const porMarca = {};
+      d.vencidos.filter(v => dentro(v.dataRetirada)).forEach(v => { const m = String(v.marcaNome || v.marca || 'Sem marca'); porMarca[m] = (porMarca[m] || 0) + (Number(v.qtd) || 0); });
+      const marcas = (p.marcas || []).join(' · ') || 'Todas';
+      const retirado = Object.entries(porMarca).map(([m, q]) => `${m}: ${q} un.`).join('\n') || '—';
+      const motivos = semVisita.sort((x, y) => y.data.localeCompare(x.data)).map(v => `${dataBR(v.data)} · ${v.lojaNome || 'Loja'}: ${v.motivo || 'sem motivo informado'}`).join('\n');
+      linhas.push([`${nome}\n${marcas}`, `${feitas} / ${previstas}`, String(semVisita.length), String(adiadas), chk.length ? `${chkF} / ${chkT}` : '—', retirado]);
+      if (motivos) linhas.push([{ content: motivos, colSpan: 6, styles: { fontSize: 8, textColor: [107, 114, 128] } }]);
+    });
+    if (!linhas.length) linhas.push([{ content: 'Nenhum promotor vinculado.', colSpan: 6 }]);
+    const porDia = [0, 0, 0, 0, 0, 0, 0];
+    const nomesDia = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+    equipe.filter(e => e.d).forEach(({ d }) => {
+      const vistos = new Set();
+      d.visitas.filter(v => dentro(v.data) && !v.semVisita && !v.extra && !v.adiadaPara).forEach(v => {
+        const chave = v.data + '|' + v.lojaId;
+        if (vistos.has(chave)) return; vistos.add(chave);
+        porDia[new Date(v.data + 'T12:00:00').getDay()]++;
+      });
+    });
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.setTextColor(180, 83, 9);
+    doc.text('Relatório mensal da equipe', 40, 40);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(85, 85, 85);
+    doc.text(`${(perfil && perfil.nome) || 'Agência'} · ${dataBR(ini)} a ${dataBR(hoje)} · gerado em ${new Date().toLocaleString('pt-BR')}`, 40, 58);
+    doc.autoTable({
+      startY: 72,
+      head: [['Promotor e marcas', 'Visitas', 'Sem visita', 'Adiadas', 'Checklist', 'Retirado por marca']],
+      body: linhas,
+      styles: { fontSize: 10, cellPadding: 5, valign: 'top' },
+      headStyles: { fillColor: [245, 158, 11], textColor: [17, 17, 17], fontSize: 10 },
+      columnStyles: { 0: { cellWidth: 130 }, 1: { halign: 'center', cellWidth: 50 }, 2: { halign: 'center', cellWidth: 55 }, 3: { halign: 'center', cellWidth: 50 }, 4: { halign: 'center', cellWidth: 55 }, 5: { cellWidth: 174 } },
+      margin: { left: 40, right: 40 },
+    });
+    const yDias = doc.lastAutoTable.finalY + 28;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(180, 83, 9);
+    doc.text('Lojas atendidas por dia da semana', 40, yDias);
+    doc.autoTable({
+      startY: yDias + 10,
+      head: [nomesDia],
+      body: [porDia.map(String)],
+      styles: { fontSize: 10, cellPadding: 5, halign: 'center' },
+      headStyles: { fillColor: [245, 158, 11], textColor: [17, 17, 17], fontSize: 10 },
+      margin: { left: 40, right: 40 },
+    });
+    doc.save(`Relatorio mensal ${hoje}.pdf`);
+  } catch (e) {
+    console.error(e);
+    await baixarRelatorioEquipe(30);
+    alert('Não consegui gerar o PDF. Baixei o relatório em HTML.');
+  }
+}
 async function baixarRelatorioEquipe(n) {
   if (n === 7 && !ultimaLiberacao()) return alert('O relatório semanal ainda não está disponível. Próxima liberação: ' + fmtQuando(proximaLiberacao()));
   const hoje = isoLocal(new Date()), ini = isoLocal(new Date(Date.now() - (n - 1) * 86400000));
@@ -1470,7 +1545,7 @@ function telaConfig(sub) {
       <p class="text-[11px] text-gray-400 mt-3">${ultimaLiberacao() ? 'Disponível desde ' + fmtQuando(ultimaLiberacao()) + '.' : 'Ainda não liberado.'}<br>Próxima liberação: <b class="text-gray-200">${fmtQuando(proximaLiberacao())}</b></p>
     </div>
     <button data-act="rel-semanal" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Relatório semanal</div><div class="text-gray-500 text-[11px] mt-1">Últimos 7 dias da equipe, com motivos e adiadas · baixar em HTML</div></button>
-    <button data-act="rel-mensal" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Relatório mensal</div><div class="text-gray-500 text-[11px] mt-1">Últimos 30 dias da equipe, com motivos e adiadas · baixar em HTML</div></button>
+    <button data-act="rel-mensal" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Relatório mensal</div><div class="text-gray-500 text-[11px] mt-1">Últimos 30 dias da equipe, com motivos e adiadas · baixar em PDF</div></button>
     <button data-act="rel-planilha" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Planilha da equipe</div><div class="text-gray-500 text-[11px] mt-1">Visitas e vencidos retirados de todos os promotores · baixar em CSV</div></button>
     <button data-act="rel-informativos" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Informativos</div><div class="text-gray-500 text-[11px] mt-1">Histórico de informativos enviados aos promotores · baixar em TXT</div></button>`;
   else if (configSub === 'pagamentos') corpo = `${voltar}${titulo('Pagamentos')}
