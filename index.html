@@ -13,6 +13,8 @@
   <meta property="og:description" content="Acompanhe a equipe de promotores, relatórios e solicitações.">
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf-autotable.min.js"></script>
   <style>
     html, body { background:#000; color:#fff; }
     .card { background:#111827; border:1px solid #1f2937; border-radius:22px; }
@@ -77,7 +79,7 @@ html.tema-claro [style*="background:#000"], html.tema-claro [style*="background:
     <div id="corpo" class="pb-10"></div>
   </div>
   <script src="firebase-config.js"></script>
-  <script type="module" src="agencia.js?v=3"></script>
+  <script type="module" src="agencia.js?v=4"></script>
   <nav id="rodape-nav" class="hidden fixed left-4 right-4 mx-auto max-w-md z-[95]" style="bottom:max(16px, env(safe-area-inset-bottom))">
     <div class="relative flex items-end justify-between rounded-[24px] bg-[#0b0b0f] border border-gray-800 px-2 pt-2.5 pb-3 shadow-[0_10px_30px_rgba(0,0,0,0.7)]">
       <button data-act="voltar" class="menu-item flex-1 flex flex-col items-center gap-1">
