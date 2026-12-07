@@ -225,6 +225,8 @@ window.addEventListener('offline', atualizarFaixaConexao);
 atualizarFaixaConexao();
 
 let user = null, perfil = null, email = null, promotores = [], convites = [], atual = null, mes = new Date(), cache = {}, criando = false, busca = sessionStorage.getItem('agencia_busca') || '';
+let ultimoConviteLink = null;   // último link de convite por WhatsApp gerado nesta sessão
+let ultimoConviteWa = { nome: '', telefone: '' };   // valores digitados no convite por WhatsApp
 let filtroPromotor = 'todos';
 let painelFiltros = false;
 let periodoRel = 7;
@@ -438,19 +440,38 @@ function telaComplemento(msg = '', v = {}) {
 }
 
 // ---------- convidar promotores (ao menos um) ----------
-function telaConvidar(msg = '', valor = '') {
+function telaConvidar(msg = '', valor = '', aba = 'email') {
   $('#topo').classList.add('hidden');
+  const tab = (id, rotulo) => `<button data-act="aba-convite" data-aba="${id}" class="px-4 py-2 rounded-full text-[11px] font-black uppercase ${aba === id ? 'bg-amber-500 text-black' : 'text-gray-400 border border-gray-700'}">${rotulo}</button>`;
+  const linkCard = ultimoConviteLink ? `<div class="card p-4 mb-3">
+      <div class="text-[9px] text-gray-500 font-black uppercase mb-1">Link do convite</div>
+      <div class="text-white font-bold text-sm break-all mb-3">${esc(ultimoConviteLink.url)}</div>
+      <a href="${esc(ultimoConviteLink.waUrl)}" target="_blank" rel="noopener" class="btn block text-center mb-2" style="background:#22c55e">Abrir no WhatsApp</a>
+      <button id="btn-copiar-link" data-act="copiar-link-convite" class="btn-line w-full">Copiar link</button>
+      <p class="text-[11px] text-gray-400 mt-3">Vale 15 dias · o promotor aceita no app</p>
+    </div>` : '';
   tela(`
     ${convites.length ? '<button data-act="voltar" class="text-amber-500 text-[11px] font-black uppercase mb-4">← Voltar</button>' : ''}
     <div class="text-2xl font-black text-amber-500 italic uppercase mb-1">Convidar promotor</div>
+    <div class="flex gap-2 mb-4">${tab('email', 'E-mail')}${tab('whatsapp', 'WhatsApp')}</div>
+    ${aba === 'whatsapp' ? `
+    <p class="text-gray-500 text-xs mb-4">Informe o nome e o WhatsApp do promotor. O app gera um link exclusivo para ele aceitar no app. O link vale 15 dias.</p>
+    ${erroBox(msg)}
+    <form id="f-convidar-wa" class="space-y-3">
+      <div><div class="text-[9px] text-gray-500 font-black uppercase mb-1">Nome do promotor</div><input name="nome" class="campo" maxlength="60" placeholder="Ex.: João Silva" value="${esc(ultimoConviteWa.nome)}" required></div>
+      <div><div class="text-[9px] text-gray-500 font-black uppercase mb-1">WhatsApp</div><input name="telefone" class="campo" inputmode="tel" placeholder="(48) 9 9999-9999" value="${esc(ultimoConviteWa.telefone)}" required></div>
+      <button class="btn">Gerar link</button>
+    </form>
+    ${linkCard}` : `
     <p class="text-gray-500 text-xs mb-4">Informe o e-mail de pelo menos um promotor. Ele recebe o convite no app e precisa aceitar. O convite vale 15 dias.</p>
     ${erroBox(msg)}
     <form id="f-convidar" class="space-y-3">
       <textarea name="emails" rows="4" class="campo" placeholder="Um e-mail por linha" required>${esc(valor)}</textarea>
       <button class="btn">Enviar convite(s)</button>
-    </form>
+    </form>`}
     <button data-act="sair" class="text-gray-500 text-xs font-black uppercase mt-6 w-full">Sair</button>`);
   ligarForm('f-convidar', enviarConvites);
+  ligarForm('f-convidar-wa', gerarConviteWhatsapp);
 }
 
 async function enviarConvites(e) {
@@ -474,10 +495,75 @@ async function enviarConvites(e) {
   } catch (err) { console.error(err); telaConvidar('Não consegui enviar os convites. Tente de novo.', lista.join('\n')); }
 }
 
+// ---------- convite por WhatsApp (link compartilhável) ----------
+function codigoConvite() {
+  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const rnd = new Uint32Array(6);
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(rnd);
+  let c = '';
+  for (let i = 0; i < 6; i++) c += chars[(rnd[i] || Math.floor(Math.random() * 4294967296)) % chars.length];
+  return 'MELO-' + c;
+}
+const waFone = (telefone) => { const d = String(telefone || '').replace(/\D/g, ''); return d.length <= 11 ? '55' + d : d; };
+const waUrlConvite = (c) => {
+  const url = 'https://promotor-ajudante.vercel.app/?convite=' + c.codigo;
+  return 'https://wa.me/' + waFone(c.telefone) + '?text=' + encodeURIComponent(`Olá, ${c.promotorNome || 'promotor'}! A ${perfil.nome} te convidou para a equipe no Promotor Ajudante. Aceite aqui: ${url}`);
+};
+const foneBR = (t) => {
+  const d = String(t || '').replace(/\D/g, '');
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 3)} ${d.slice(3, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  if (d.length === 13) return `+${d.slice(0, 2)} (${d.slice(2, 4)}) ${d.slice(4, 5)} ${d.slice(5, 9)}-${d.slice(9)}`;
+  if (d.length === 12) return `+${d.slice(0, 2)} (${d.slice(2, 4)}) ${d.slice(4, 8)}-${d.slice(8)}`;
+  return d;
+};
+async function gerarConviteWhatsapp(e) {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const nome = String(fd.get('nome') || '').trim().slice(0, 60);
+  const telefone = String(fd.get('telefone') || '').replace(/\D/g, '');
+  ultimoConviteWa = { nome, telefone };
+  if (nome.length < 2) return telaConvidar('Informe o nome do promotor (ao menos 2 letras).', '', 'whatsapp');
+  if (telefone.length < 10 || telefone.length > 13) return telaConvidar('Informe um WhatsApp válido com DDD (10 a 13 dígitos).', '', 'whatsapp');
+  const codigo = codigoConvite();
+  const url = 'https://promotor-ajudante.vercel.app/?convite=' + codigo;
+  const agora = new Date(), expira = new Date(agora.getTime() + 15 * 86400000);
+  try {
+    await setDoc(doc(db, 'convitesLink', codigo), {
+      agenciaUid: user.uid, agenciaNome: perfil.nome, agenciaEmail: email, nomePromotor: nome, telefone,
+      status: 'pendente', criadoEm: agora, expiraEm: expira,
+    });
+    await setDoc(doc(db, 'agencias', user.uid, 'convites', codigo), { promotorNome: nome, telefone, tipo: 'whatsapp', codigo, status: 'pendente', criadoEm: agora, expiraEm: expira });
+    ultimoConviteLink = { codigo, nome, telefone, url, waUrl: waUrlConvite({ codigo, telefone, promotorNome: nome }), expiraEm: expira };
+    await carregarConvites();
+    telaConvidar('', '', 'whatsapp');
+  } catch (err) { console.error(err); telaConvidar('Não consegui gerar o link. Tente de novo.', '', 'whatsapp'); }
+}
+function compartilharConvite(codigo) {
+  const c = convites.find(x => x.codigo === codigo);
+  if (!c) return;
+  window.open(waUrlConvite(c), '_blank');
+}
+async function copiarLinkConvite() {
+  if (!ultimoConviteLink) return;
+  const url = ultimoConviteLink.url;
+  let ok = false;
+  try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand('copy'); } catch (e2) {}
+    document.body.removeChild(ta);
+  }
+  const btn = document.getElementById('btn-copiar-link');
+  if (btn) { btn.textContent = ok ? 'Link copiado ✓' : 'Não consegui copiar'; setTimeout(() => { if (btn.isConnected) btn.textContent = 'Copiar link'; }, 2000); }
+  else if (!ok) alert('Não consegui copiar o link: ' + url);
+}
+
 // ---------- fluxo de entrada ----------
 async function carregarConvites() {
   const s = await getDocs(collection(db, 'agencias', user.uid, 'convites'));
-  convites = s.docs.map(d => ({ promotorEmail: d.id, ...d.data() }));
+  convites = s.docs.map(d => { const v = d.data(); return v.tipo === 'whatsapp' ? { ...v } : { promotorEmail: d.id, ...v }; });
 }
 
 async function handleUser(u) {
@@ -864,9 +950,15 @@ function telaConvites() {
     const expirado = c.status === 'pendente' && exp && exp < agora;
     const st = expirado ? 'expirado' : c.status;
     const cor = st === 'aceito' ? 'text-green-400' : (st === 'pendente' ? 'text-amber-500' : 'text-red-400');
+    const diasTxt = st === 'pendente' && exp ? `<span class="text-[10px] text-gray-500 ml-2">${Math.max(0, Math.ceil((exp - agora) / 86400000))} dias</span>` : '';
+    if (c.tipo === 'whatsapp') {
+      return `<div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
+      <span class="text-gray-200 text-sm">${esc(c.promotorNome || 'Promotor')} <span class="text-gray-500 text-xs">· ${esc(foneBR(c.telefone))}</span></span>
+      <span class="text-[10px] font-black uppercase ${cor}">${esc(st)}</span>${diasTxt}${st === 'pendente' ? `<button data-act="compartilhar-convite" data-codigo="${esc(c.codigo)}" class="ml-2 text-green-400 text-[10px] font-black uppercase">Compartilhar</button>` : ''}${st !== 'aceito' ? `<button data-act="remover-convite" data-codigo="${esc(c.codigo)}" class="ml-2 text-red-500 text-[10px] font-black uppercase">Remover</button>` : ''}</div>`;
+    }
     return `<div class="flex items-center justify-between py-2 border-b border-gray-800 last:border-0">
       <span class="text-gray-200 text-sm">${esc(c.promotorEmail)}</span>
-      <span class="text-[10px] font-black uppercase ${cor}">${esc(st)}</span>${st === 'pendente' && exp ? `<span class="text-[10px] text-gray-500 ml-2">${Math.max(0, Math.ceil((exp - agora) / 86400000))} dias</span>` : ''}${st === 'expirado' ? `<button data-act="reenviar-convite" data-email="${esc(c.promotorEmail)}" class="ml-2 text-amber-500 text-[10px] font-black uppercase">Reenviar</button>` : ''}${st === 'pendente' ? `<button data-act="remover-convite" data-email="${esc(c.promotorEmail)}" class="ml-2 text-red-500 text-[10px] font-black uppercase">Remover</button>` : ''}</div>`;
+      <span class="text-[10px] font-black uppercase ${cor}">${esc(st)}</span>${diasTxt}${st === 'expirado' ? `<button data-act="reenviar-convite" data-email="${esc(c.promotorEmail)}" class="ml-2 text-amber-500 text-[10px] font-black uppercase">Reenviar</button>` : ''}${st === 'pendente' ? `<button data-act="remover-convite" data-email="${esc(c.promotorEmail)}" class="ml-2 text-red-500 text-[10px] font-black uppercase">Remover</button>` : ''}</div>`;
   }).join('');
   tela(`
     <button data-act="config" class="text-amber-500 text-[11px] font-black uppercase mb-3">← Configurações</button>
@@ -957,7 +1049,19 @@ async function reenviarConvite(pe) {
   } catch (err) { console.error(err); alert('Não consegui reenviar o convite. Tente de novo.'); }
 }
 
-async function removerConvite(pe) {
+async function removerConvite(pe, codigo) {
+  if (codigo) {
+    const c = convites.find(x => x.codigo === codigo);
+    if (!(await confirmarTema(`Remover o convite por WhatsApp para ${c ? c.promotorNome : codigo}?`))) return;
+    try {
+      await deleteDoc(doc(db, 'convitesLink', codigo));
+      await deleteDoc(doc(db, 'agencias', user.uid, 'convites', codigo));
+      if (ultimoConviteLink && ultimoConviteLink.codigo === codigo) ultimoConviteLink = null;
+      await carregarConvites();
+      telaConvites();
+    } catch (err) { console.error(err); alert('Não consegui remover o convite.'); }
+    return;
+  }
   if (!(await confirmarTema(`Remover o convite enviado para ${pe}?`))) return;
   try {
     await deleteDoc(doc(db, 'convites', pe, 'pedidos', user.uid));
@@ -1194,7 +1298,7 @@ function barraCumprimento() {
 // Reenvia todos os convites expirados de uma vez
 async function reenviarExpirados() {
   const agora = new Date();
-  const exp = convites.filter(c => c.status === 'pendente' && dataDe(c.expiraEm) && dataDe(c.expiraEm) < agora);
+  const exp = convites.filter(c => c.tipo !== 'whatsapp' && c.status === 'pendente' && dataDe(c.expiraEm) && dataDe(c.expiraEm) < agora);
   if (!exp.length) return alert('Não há convites expirados.');
   const novoFim = new Date(agora.getTime() + 15 * 86400000);
   try {
@@ -1271,6 +1375,7 @@ async function excluirConta() {
     const conv = await getDocs(collection(db, 'agencias', user.uid, 'convites'));
     for (const c of conv.docs) {
       await deleteDoc(doc(db, 'convites', c.id, 'pedidos', user.uid)).catch(() => {});
+      if (c.data().tipo === 'whatsapp') await deleteDoc(doc(db, 'convitesLink', c.id)).catch(() => {});
       await deleteDoc(c.ref).catch(() => {});
     }
     const vinc = await getDocs(collection(db, 'vinculos', email, 'promotores'));
@@ -2003,7 +2108,10 @@ document.addEventListener('click', async (e) => {
   else if (act === 'texto-alternar') { localStorage.setItem('agencia_texto_grande', localStorage.getItem('agencia_texto_grande') === '1' ? '0' : '1'); aplicarTamanhoTexto(); telaConfig(); }
   else if (act === 'imprimir-equipe') imprimirEquipe();
   else if (act === 'reenviar-convite') reenviarConvite(b.dataset.email);
-  else if (act === 'remover-convite') removerConvite(b.dataset.email);
+  else if (act === 'remover-convite') removerConvite(b.dataset.email, b.dataset.codigo);
+  else if (act === 'aba-convite') telaConvidar('', '', b.dataset.aba);
+  else if (act === 'copiar-link-convite') copiarLinkConvite();
+  else if (act === 'compartilhar-convite') compartilharConvite(b.dataset.codigo);
   else if (act === 'marcas-agencia') telaMarcasAgencia();
   else if (act === 'marcas-promotor') telaMarcasPromotor(uid);
   else if (act === 'logo-marca') escolherLogoMarca(b.dataset.nome);
