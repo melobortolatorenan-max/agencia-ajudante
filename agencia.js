@@ -1356,6 +1356,9 @@ function telaConfig(sub) {
     <button data-act="rel-mensal" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Relatório mensal</div><div class="text-gray-500 text-[11px] mt-1">Últimos 30 dias da equipe, com motivos e adiadas · baixar em HTML</div></button>
     <button data-act="rel-planilha" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Planilha da equipe</div><div class="text-gray-500 text-[11px] mt-1">Visitas e vencidos retirados de todos os promotores · baixar em CSV</div></button>
     <button data-act="rel-informativos" class="card p-4 mb-3 w-full text-left block"><div class="text-white font-black italic uppercase text-sm">Informativos</div><div class="text-gray-500 text-[11px] mt-1">Histórico de informativos enviados aos promotores · baixar em TXT</div></button>`;
+  else if (configSub === 'pagamentos') corpo = `${voltar}${titulo('Pagamentos')}
+    <p class="text-gray-500 text-[11px] mb-4">Todas as cobranças da agência, da mais recente para a mais antiga.</p>
+    ${listaPagamentos === null ? (pagamentosErro ? `<div class="text-center py-6"><div class="text-gray-400 text-xs">Não foi possível carregar os pagamentos.</div><button data-act="pagamentos-tentar" class="btn-line mt-3">Tentar novamente</button></div>` : '<div class="text-gray-500 text-xs py-6 text-center">Carregando pagamentos…</div>') : (listaPagamentos.length ? listaPagamentos.map(linhaPagamento).join('') : '<div class="text-gray-500 text-xs py-6 text-center">Nenhuma cobrança registrada.</div>')}`;
   else if (configSub === 'pref') corpo = `${voltar}${titulo('Preferências e ajuda')}
     ${item('tema-alternar', 'Tema', localStorage.getItem('agencia_tema') === 'claro' ? 'Claro (toque para escuro)' : 'Escuro (toque para claro)')}
     ${item('texto-alternar', 'Tamanho do texto', grande ? 'Grande (toque para normal)' : 'Normal (toque para grande)')}
@@ -1369,12 +1372,57 @@ function telaConfig(sub) {
   else corpo = `${grupo('conta', 'Minha conta', 'Nome, plano, senha e exclusão')}
     ${grupo('equipe', 'Equipe', 'Equipe hoje, convites e marcas')}
     ${grupo('relatorios', 'Relatórios', 'Relatório semanal e backup')}
+    ${grupo('pagamentos', 'Pagamentos', 'Histórico de cobranças: Pix, cartão e status')}
     ${grupo('pref', 'Preferências e ajuda', 'Texto, contraste, lista, aplicativo e suporte')}
     <button data-act="sair" class="w-full py-4 rounded-xl border border-red-900/50 text-[10px] font-black uppercase text-red-500 mt-6">Sair da conta</button>
     <p class="text-center text-[10px] text-gray-600 mt-6">Agência · ${VERSAO_AGENCIA}</p>`;
   tela(corpo);
   ligarForm('f-agenda', salvarAgenda);
   ligarForm('f-nome-exibido', salvarNomeExibido);
+  if (configSub === 'pagamentos' && listaPagamentos === null && !pagamentosErro) carregarPagamentos();
+}
+
+// ---------- Histórico de pagamentos ----------
+// Lê a coleção top-level `cobrancas` (agenciaUid == usuário): cada doc tem
+// plano, qtd, valor, status (aguardando/pago/ativo) e criadoEm; o Pix direto
+// grava metodo 'pix', o mensal no cartão não grava metodo. As renovações
+// mensais vivem na subcoleção cobrancas/{id}/pagamentos ({valor, pagoEm}) e
+// entram como linhas "Renovação mensal".
+let listaPagamentos = null, pagamentosErro = false;
+function metodoPagamento(c) {
+  if (c.metodo === 'pix') return 'Pix';
+  if (c.plano === 'mensal') return 'Cartão';
+  return 'Pix';
+}
+function statusPagamento(c) {
+  if (c.status === 'pago') return ['PAGO', 'text-green-400 border-green-600'];
+  if (c.status === 'ativo') return ['ATIVO', 'text-green-400 border-green-600'];
+  return ['AGUARDANDO', 'text-amber-500 border-amber-500'];
+}
+function linhaPagamento(c) {
+  const [rotulo, cls] = statusPagamento(c);
+  const data = dataDe(c.pagoEm || c.ativadoEm || c.criadoEm);
+  const qtd = c.qtd || 1;
+  const planoTxt = (c.renovacao ? 'Renovação mensal' : 'Plano ' + (c.plano === 'anual' ? 'anual' : 'mensal')) + ' · ' + qtd + (qtd === 1 ? ' promotor' : ' promotores');
+  return `<div class="card p-4 mb-3">
+    <div class="flex items-center justify-between"><div class="text-white font-black italic uppercase text-sm">${data ? dataBR(isoLocal(data)) : 'Sem data'}</div><span class="px-2 py-1 rounded-lg border text-[10px] font-black ${cls}">${rotulo}</span></div>
+    <div class="text-gray-500 text-[11px] mt-1">${esc(planoTxt)}</div>
+    <div class="text-gray-200 font-black text-sm mt-1">${esc(metodoPagamento(c))} · ${brl(Number(c.valor) || 0)}</div>
+  </div>`;
+}
+async function carregarPagamentos() {
+  if (!user) return;
+  try {
+    const snap = await getDocs(query(collection(db, 'cobrancas'), where('agenciaUid', '==', user.uid)));
+    const lista = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    await Promise.all(lista.filter(c => c.plano === 'mensal').map(async c => {
+      const s = await getDocs(collection(db, 'cobrancas', c.id, 'pagamentos'));
+      s.docs.forEach(p => { const v = p.data(); lista.push({ id: c.id + '/' + p.id, renovacao: true, plano: 'mensal', qtd: c.qtd, valor: v.valor, status: 'pago', pagoEm: v.pagoEm, criadoEm: v.pagoEm }); });
+    }));
+    lista.sort((a, b) => (dataDe(b.pagoEm || b.ativadoEm || b.criadoEm) || new Date(0)).getTime() - (dataDe(a.pagoEm || a.ativadoEm || a.criadoEm) || new Date(0)).getTime());
+    listaPagamentos = lista; pagamentosErro = false;
+  } catch (e) { pagamentosErro = true; }
+  if (telaAtual === 'config' && configSub === 'pagamentos') telaConfig('pagamentos');
 }
 
 // ---------- Plano de assinatura (cobrança real: anual Pix ou mensal no cartão) ----------
@@ -1891,6 +1939,7 @@ document.addEventListener('click', async (e) => {
   else if (act === 'sol-ordem') { ordemSol = b.dataset.o; telaSolicitacoes(); }
   else if (act === 'sol-recusar') responderSolicitacao(b.dataset.id, 'recusada');
   else if (act === 'config-sub') telaConfig(b.dataset.sub);
+  else if (act === 'pagamentos-tentar') { listaPagamentos = null; pagamentosErro = false; telaConfig('pagamentos'); }
   else if (act === 'equipe-hoje') { promotores.forEach(p => delete cache[p.uid]); telaEquipeHoje(); }
   else if (act === 'convites') telaConvites();
   else if (act === 'reenviar-expirados') reenviarExpirados();
