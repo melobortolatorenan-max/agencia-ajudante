@@ -278,7 +278,7 @@ const confirmarTema = (msg) => caixa(msg, { confirmar: true });
 // Tamanho do texto (normal ou grande), guardado neste aparelho
 const aplicarTamanhoTexto = () => { document.documentElement.style.fontSize = localStorage.getItem('agencia_texto_grande') === '1' ? '19px' : ''; };
 aplicarTamanhoTexto();
-const VERSAO_AGENCIA = 'v2';
+const VERSAO_AGENCIA = 'v3';
 document.documentElement.classList.toggle('contraste', localStorage.getItem('agencia_contraste') === '1');
 document.body.classList.toggle('compacta', localStorage.getItem('agencia_compacta') === '1');
 
@@ -424,6 +424,7 @@ function telaEntrar(msg = '') {
         </form>
       </div>
       <p class="text-center text-[11px] text-gray-500 mt-4">Design e criação: <a href="https://www.instagram.com/melo.staff/" target="_blank" rel="noopener" class="font-semibold" style="color:#f97316;text-decoration:none">Melo Staff</a></p>
+      <p class="text-center mt-3"><a href="https://www.instagram.com/promotorajudante" target="_blank" rel="noopener" class="text-[12px] font-bold text-gray-500"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-2px"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg> @promotorajudante</a></p>
       <button data-act="esqueci" class="text-gray-500 text-xs font-black uppercase mt-6 text-center">Esqueci a senha</button>
       <button data-act="trocar-perfil" class="text-gray-500 text-[10px] font-black uppercase mt-2 text-center">Sou promotor? Trocar perfil</button>
       <button data-act="ir-criar" class="text-amber-500 text-xs font-black uppercase mt-6 text-center">Criar conta da agência</button>
@@ -1567,7 +1568,7 @@ function telaConfig(sub) {
     ${item('compacta-alternar', 'Lista compacta', compacta ? 'Ligada (toque para desligar)' : 'Desligada (toque para ligar)')}
     ${item('ativar-notif', 'Notificações no celular', 'Receber aviso quando um promotor pedir aprovação ou concluir a rota')}
     ${item('instalar', 'Aplicativo', 'Como instalar na tela inicial do celular')}
-    <a href="mailto:melobortolato.renan@gmail.com?subject=Agência%20-%20Promotor%20Ajudante" class="card p-4 mb-3 block"><div class="text-white font-black italic uppercase text-sm">Central de atendimento</div><div class="text-gray-500 text-[11px] mt-1">Fale com a Melo Staff por e-mail</div></a>
+    <a href="mailto:sac.ajudante@gmail.com?subject=Agência%20-%20Promotor%20Ajudante" class="card p-4 mb-3 block"><div class="text-white font-black italic uppercase text-sm">Central de atendimento</div><div class="text-gray-500 text-[11px] mt-1">Fale com a Melo Staff por e-mail</div></a>
     ${item('termos', 'Termos de uso', 'Regras de uso do aplicativo')}
     ${item('privacidade', 'Política de privacidade', 'Como os dados são tratados')}`;
   else corpo = `${grupo('conta', 'Minha conta', 'Nome, plano, senha e exclusão')}
@@ -1576,6 +1577,7 @@ function telaConfig(sub) {
     ${grupo('pagamentos', 'Pagamentos', 'Histórico de cobranças: Pix, cartão e status')}
     ${grupo('validades', 'Validades', 'Produtos a vencer da equipe: promotor, loja, marca e dias restantes')}
     ${grupo('pref', 'Preferências e ajuda', 'Texto, contraste, lista, aplicativo e suporte')}
+    <a href="https://www.instagram.com/promotorajudante" target="_blank" rel="noopener" class="card p-4 mb-3 w-full text-left flex items-center justify-between"><div><div class="text-white font-black italic uppercase text-sm">Instagram do app</div><div class="text-gray-500 text-[11px] mt-1">@promotorajudante</div></div><i data-lucide="instagram" class="w-5 h-5 text-amber-500"></i></a>
     <button data-act="sair" class="w-full py-4 rounded-xl border border-red-900/50 text-[10px] font-black uppercase text-red-500 mt-6">Sair da conta</button>
     <p class="text-center text-[10px] text-gray-600 mt-6">Agência · ${VERSAO_AGENCIA}</p>`;
   tela(corpo);
