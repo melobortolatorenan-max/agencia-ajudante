@@ -278,7 +278,7 @@ const confirmarTema = (msg) => caixa(msg, { confirmar: true });
 // Tamanho do texto (normal ou grande), guardado neste aparelho
 const aplicarTamanhoTexto = () => { document.documentElement.style.fontSize = localStorage.getItem('agencia_texto_grande') === '1' ? '19px' : ''; };
 aplicarTamanhoTexto();
-const VERSAO_AGENCIA = 'v3';
+const VERSAO_AGENCIA = 'v4';
 document.documentElement.classList.toggle('contraste', localStorage.getItem('agencia_contraste') === '1');
 document.body.classList.toggle('compacta', localStorage.getItem('agencia_compacta') === '1');
 
@@ -657,6 +657,7 @@ async function handleUser(u) {
   perfil = snap.exists() ? snap.data() : null;
 
   if (!perfil) return telaComplemento();
+  renovarTokenNotificacao();   // se a permissão já estiver liberada, renova o registro deste aparelho em silêncio
   // teste de 60 dias começa na primeira entrada (contas antigas: começa agora)
   if (!perfil.inicioTeste) {
     await updateDoc(doc(db, 'agencias', u.uid), { inicioTeste: serverTimestamp() }).catch(() => {});
@@ -1197,16 +1198,33 @@ async function ouvirAvisos() {
 }
 ouvirAvisos().catch(() => {});
 
+// Registra (ou renova) o token deste aparelho para receber as notificações
+async function registrarTokenNotificacao() {
+  const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
+  await navigator.serviceWorker.ready;
+  const token = await getToken(getMessaging(getApp()), { vapidKey: window.FCM_VAPID_KEY, serviceWorkerRegistration: reg });
+  if (!token) throw new Error('sem token');
+  await updateDoc(doc(db, 'agencias', user.uid), { fcmTokens: arrayUnion(token) });
+}
+
+// Ao abrir o app, se a permissão já estiver liberada, renova o registro deste
+// aparelho em silêncio (o token pode ter mudado e o antigo para de receber).
+// Sem alertas e sem pedir permissão de novo; erro só vai para o console.
+async function renovarTokenNotificacao() {
+  try {
+    if (!user || !('Notification' in window) || Notification.permission !== 'granted') return;
+    if (!(await isSupported())) return;
+    await registrarTokenNotificacao();
+    ouvirAvisos().catch(() => {});
+  } catch (e) { console.warn('renovar notificações:', e); }
+}
+
 async function ativarNotificacoes() {
   try {
     if (!(await isSupported())) return alert('Este aparelho não aceita notificações.');
     const permissao = await Notification.requestPermission();
     if (permissao !== 'granted') return alert('Permissão negada. Libere as notificações deste site nas configurações do navegador.');
-    const reg = await navigator.serviceWorker.register('firebase-messaging-sw.js');
-    await navigator.serviceWorker.ready;
-    const token = await getToken(getMessaging(getApp()), { vapidKey: window.FCM_VAPID_KEY, serviceWorkerRegistration: reg });
-    if (!token) throw new Error('sem token');
-    await updateDoc(doc(db, 'agencias', user.uid), { fcmTokens: arrayUnion(token) });
+    await registrarTokenNotificacao();
     avisosOuvidos = false; ouvirAvisos().catch(() => {});
     telaPrincipal();
     alert('Notificações ativadas neste aparelho.');
