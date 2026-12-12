@@ -278,7 +278,7 @@ const confirmarTema = (msg) => caixa(msg, { confirmar: true });
 // Tamanho do texto (normal ou grande), guardado neste aparelho
 const aplicarTamanhoTexto = () => { document.documentElement.style.fontSize = localStorage.getItem('agencia_texto_grande') === '1' ? '19px' : ''; };
 aplicarTamanhoTexto();
-const VERSAO_AGENCIA = 'v5';
+const VERSAO_AGENCIA = 'v6';
 document.documentElement.classList.toggle('contraste', localStorage.getItem('agencia_contraste') === '1');
 document.body.classList.toggle('compacta', localStorage.getItem('agencia_compacta') === '1');
 
