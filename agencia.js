@@ -278,7 +278,7 @@ const confirmarTema = (msg) => caixa(msg, { confirmar: true });
 // Tamanho do texto (normal ou grande), guardado neste aparelho
 const aplicarTamanhoTexto = () => { document.documentElement.style.fontSize = localStorage.getItem('agencia_texto_grande') === '1' ? '19px' : ''; };
 aplicarTamanhoTexto();
-const VERSAO_AGENCIA = 'v6';
+const VERSAO_AGENCIA = 'v7';
 document.documentElement.classList.toggle('contraste', localStorage.getItem('agencia_contraste') === '1');
 document.body.classList.toggle('compacta', localStorage.getItem('agencia_compacta') === '1');
 
@@ -671,12 +671,12 @@ async function handleUser(u) {
     if (planoEscolhido === 'anual' || planoEscolhido === 'mensal') planoTipo = planoEscolhido;
     history.replaceState(null, '', location.pathname);
     const v0 = await getDocs(collection(db, 'vinculos', email, 'promotores'));
-    promotores = v0.docs.map(d => ({ uid: d.id, ...d.data() }));
+    promotores = v0.docs.map(d => ({ ...d.data(), uid: d.id }));
     return telaPlanos();
   }
   await carregarConvites();
   const vinc = await getDocs(collection(db, 'vinculos', email, 'promotores'));
-  promotores = vinc.docs.map(d => ({ uid: d.id, ...d.data() }));
+  promotores = vinc.docs.map(d => ({ ...d.data(), uid: d.id }));
   if (!promotores.length && !convites.length) return telaConvidar();
   telaPrincipal();
 }
@@ -911,10 +911,10 @@ async function dadosDo(uid) {
   ]);
   const ISO = (ts) => { const d = dataDe(ts); return d ? isoLocal(d) : null; };
   cache[uid] = {
-    lojas: lojas.docs.map(d => ({ id: d.id, ...d.data() })),
-    visitas: visitas.docs.map(d => ({ id: d.id, ...d.data() })),
-    produtos: produtos.docs.map(d => ({ id: d.id, ...d.data(), dia: ISO(d.data().criadoEm) })),
-    vencidos: vencidos.docs.map(d => ({ id: d.id, ...d.data() })),
+    lojas: lojas.docs.map(d => ({ ...d.data(), id: d.id })),
+    visitas: visitas.docs.map(d => ({ ...d.data(), id: d.id })),
+    produtos: produtos.docs.map(d => ({ ...d.data(), id: d.id, dia: ISO(d.data().criadoEm) })),
+    vencidos: vencidos.docs.map(d => ({ ...d.data(), id: d.id })),
   };
   return cache[uid];
 }
@@ -1237,7 +1237,7 @@ let unsubSol = null;
 function ouvirSolicitacoes() {
   if (unsubSol || !email) return;
   unsubSol = onSnapshot(query(collection(db, 'solicitacoes'), where('aprovadores', 'array-contains', email)), (snap) => {
-    solicitacoesAg = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(s => s.status === 'pendente');
+    solicitacoesAg = snap.docs.map(d => ({ ...d.data(), id: d.id })).filter(s => s.status === 'pendente');
     if ($('#titulo').textContent === 'Promotores') telaPrincipal();
     else if ($('#titulo').textContent === 'Solicitações') telaSolicitacoes();
   }, (e) => console.warn('solicitacoes:', e));
@@ -1638,7 +1638,7 @@ async function carregarPagamentos() {
   if (!user) return;
   try {
     const snap = await getDocs(query(collection(db, 'cobrancas'), where('agenciaUid', '==', user.uid)));
-    const lista = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const lista = snap.docs.map(d => ({ ...d.data(), id: d.id }));
     await Promise.all(lista.filter(c => c.plano === 'mensal').map(async c => {
       const s = await getDocs(collection(db, 'cobrancas', c.id, 'pagamentos'));
       s.docs.forEach(p => { const v = p.data(); lista.push({ id: c.id + '/' + p.id, renovacao: true, plano: 'mensal', qtd: c.qtd, valor: v.valor, status: 'pago', pagoEm: v.pagoEm, criadoEm: v.pagoEm }); });
